@@ -443,6 +443,8 @@ def apply_fixes(res: dict, path: str | None = None, dry_run: bool = False) -> di
     import shutil
 
     if path is None:
+        if getattr(sys, "frozen", False):
+            raise RuntimeError("Cannot modify bundled universes.py in a frozen build")
         from ..shared import universes as _u
 
         path = _u.__file__

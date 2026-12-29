@@ -261,3 +261,74 @@ def test_csv_export_audit_and_india_flow_shapes(bridge, monkeypatch, tmp_path):
     assert code == 200
     assert inst["fii_flow"] == {"20d": 12.5, "5d": -3.2}
     assert inst["dii_flow"] == {"5d": 4.1}
+
+
+def test_settings_sanitize_limit_400_and_smoke_routes(bridge, monkeypatch, tmp_path):
+    port, state = bridge
+    # Invalid limit returns 400 instead of 500
+    code, _ = _req(port, "POST", "/api/watchlist/import", {"text": "INFY", "limit": "abc"})
+    assert code == 400
+
+    # Settings save sanitizes out-of-range / wrong-type updates
+    saved = {}
+    monkeypatch.setattr("scanner.backend.settings_store.load_settings", lambda: {"market": "IN", "fast_ma_len": 40, "min_score": 50.0})
+    monkeypatch.setattr("scanner.backend.settings_store.save_settings", lambda s: saved.update(s))
+    code, _ = _req(port, "POST", "/api/settings", {"fast_ma_len": -5, "min_score": "bad"})
+    assert code == 200
+    assert saved["fast_ma_len"] == 40
+    assert saved["min_score"] == 50.0
+
+    # GET /api/meta?market=... does not persist market change
+    code, meta_us = _req(port, "GET", "/api/meta?market=US")
+    assert code == 200 and meta_us["market"] == "US"
+    assert saved["market"] == "IN"
+
+    # Smoke tests for scans, news, and HTML export
+    monkeypatch.setattr("scanner.backend.settings_store.list_scans", lambda limit=30, market=None: [{"id": 1, "created_at": "2026-12-29T10:00:00", "market": "IN", "rows": 5}])
+    code, scans = _req(port, "GET", "/api/scans")
+    assert code == 200 and scans["scans"][0]["rows"] == 5
+
+    monkeypatch.setattr("scanner.backend.report.fetch_news_for_ticker", lambda ticker: [{"title": "Hi", "provider": "Reuters", "date": "2026-12-29"}])
+    code, news = _req(port, "GET", "/api/news/INFY")
+    assert code == 200 and news["items"][0]["provider"] == "Reuters"
+
+    monkeypatch.setattr("scanner.shared.constants.REPORTS_DIR", str(tmp_path))
+    monkeypatch.setattr("scanner.backend.report.generate_html_report", lambda *a, **k: "<html>ok</html>")
+    state.rows = [{"ticker": "INFY", "total": 72.0}]
+    code, exp = _req(port, "POST", "/api/export/html", {"fetch_news": False})
+    assert code == 200 and (tmp_path / exp["filename"]).read_text() == "<html>ok</html>"
+
+
+def test_indicators_backtest_position_and_weekly_cache():
+    import pandas as pd
+
+    from scanner.backend.backtest_models import Position
+    from scanner.backend.backtest_position import update_position
+    from scanner.backend.scoring import _WEEKLY_CACHE, to_weekly
+    from scanner.shared.indicators import adx, rsi
+
+    flat = pd.Series([100.0] * 30)
+    assert rsi(flat).iloc[-1] == 50.0
+    assert adx(flat, flat, flat).iloc[-1] == 0.0
+
+    # Target hit and wide low on the same bar must NOT stop out on that bar
+    pos = Position(
+        ticker="TEST",
+        entry_date=pd.Timestamp("2026-01-01"),
+        entry_price=100.0,
+        entry_score=70.0,
+        stop_loss=90.0,
+        target_price=110.0,
+        shares=10,
+        sector="IT",
+    )
+    bar = pd.Series({"open": 100.0, "high": 115.0, "low": 95.0, "close": 112.0}, name=pd.Timestamp("2026-01-02"))
+    res = update_position(pos, bar, 1, {"trail_pct": 5.0})
+    assert res is None and pos.hit_target is True
+
+    # Weekly cache stores only the resampled DataFrame (not the input df)
+    _WEEKLY_CACHE.clear()
+    idx = pd.date_range("2026-01-01", periods=10, freq="D")
+    df = pd.DataFrame({"open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1000.0}, index=idx)
+    out = to_weekly(df)
+    assert out is not None and not isinstance(next(iter(_WEEKLY_CACHE.values())), tuple)

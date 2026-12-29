@@ -17,7 +17,7 @@ from ..api.data_fetcher import (
     fetch_batch_yfinance,
     fetch_index_data,
 )
-from ..shared.constants import TREND_FILTERS
+from ..shared.constants import REPORTS_DIR, TREND_FILTERS
 from ..shared.universes import UNIVERSES
 from .report import generate_html_report, save_report
 from .scanner_engine import (
@@ -321,7 +321,7 @@ def run_scan():
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = f"scanner_report_{timestamp}.html"
-    filepath = os.path.join("Reports", filename)
+    filepath = os.path.join(REPORTS_DIR, filename)
     save_report(html, filepath)
 
     passed = len([r for r in results if r["total"] >= threshold])

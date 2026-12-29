@@ -23,6 +23,7 @@ Reports/
 # Compiled binaries & temp files (Windows binary is attached to GitHub Releases)
 openbar/work/hmaxema-openbar.exe
 openbar/work/*.exe
+*.exe~
 *.tmp
 *.bak
 

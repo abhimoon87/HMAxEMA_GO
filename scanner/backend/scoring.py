@@ -133,7 +133,7 @@ def get_ma(
 # WEEKLY RESAMPLE
 # ══════════════════════════════════════════════════════════════════════════════
 
-_WEEKLY_CACHE: dict[int, tuple[pd.DataFrame, pd.DataFrame]] = {}
+_WEEKLY_CACHE: dict[int, pd.DataFrame] = {}
 _WEEKLY_CACHE_MAX = 2048
 _WEEKLY_CACHE_LOCK = threading.Lock()
 
@@ -141,7 +141,7 @@ _WEEKLY_CACHE_LOCK = threading.Lock()
 def _weekly_cache_key(df: pd.DataFrame) -> int:
     """Content-based cache key — survives copies and attrs mutation."""
     try:
-        return hash(df["close"].values.tobytes())
+        return hash((df["close"].values.tobytes(), df.index.asi8.tobytes()))
     except Exception:
         logger.info("Weekly cache key computation failed, using id()", exc_info=True)
         return id(df)
@@ -170,7 +170,7 @@ def to_weekly(df: pd.DataFrame) -> pd.DataFrame | None:
     with _WEEKLY_CACHE_LOCK:
         entry = _WEEKLY_CACHE.get(key)
     if entry is not None:
-        return entry[1]
+        return entry
 
     d = df.copy()
     if d.index.tz is not None:
@@ -201,7 +201,7 @@ def to_weekly(df: pd.DataFrame) -> pd.DataFrame | None:
         with _WEEKLY_CACHE_LOCK:
             if len(_WEEKLY_CACHE) >= _WEEKLY_CACHE_MAX:
                 _WEEKLY_CACHE.clear()
-            _WEEKLY_CACHE[key] = (df, result)
+            _WEEKLY_CACHE[key] = result
     return result
 
 

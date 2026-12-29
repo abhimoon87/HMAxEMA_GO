@@ -168,7 +168,9 @@ def rsi(series: pd.Series, length: int = 14) -> pd.Series:
     avg_loss = loss.ewm(alpha=1 / length, min_periods=length).mean()
 
     rs = avg_gain / avg_loss
-    return 100 - (100 / (1 + rs))
+    out = 100 - (100 / (1 + rs))
+    flat = (avg_gain == 0) & (avg_loss == 0)
+    return out.mask(flat, 50.0)
 
 
 def macd(series: pd.Series, fast: int = 12, slow: int = 26, signal: int = 9):
@@ -247,9 +249,10 @@ def adx(
         / atr_val
     )
 
+    di_sum = plus_di + minus_di
     dx = np.where(
-        (plus_di + minus_di) != 0,
-        100 * (plus_di - minus_di).abs() / (plus_di + minus_di),
+        np.isfinite(di_sum) & (di_sum != 0),
+        100 * (plus_di - minus_di).abs() / di_sum,
         0.0,
     )
     return (

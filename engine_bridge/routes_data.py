@@ -16,12 +16,7 @@ def _q1(query: dict[str, list[str]], key: str, default: str = "") -> str:
 
 
 def handle_meta(query: dict[str, list[str]]) -> tuple[int, dict[str, Any]]:
-    from scanner.backend.settings_store import (
-        STRATEGY_LABELS,
-        apply_market_switch,
-        load_settings,
-        save_settings,
-    )
+    from scanner.backend.settings_store import STRATEGY_LABELS, load_settings
     from scanner.shared.constants import RESULT_COLS, TREND_FILTERS
     from scanner.shared.market import (
         MARKET_OPTIONS,
@@ -29,18 +24,21 @@ def handle_meta(query: dict[str, list[str]]) -> tuple[int, dict[str, Any]]:
         normalize_market,
         profile,
     )
-    from scanner.shared.universes import UNIVERSES
+    from scanner.shared.universes import _INDIA_UNIVERSES, _US_UNIVERSES
 
-    settings = load_settings()
+    settings = dict(load_settings())
     req_market = _q1(query, "market")
-    if req_market:
-        target = normalize_market(req_market)
-        if settings.get("market") != target:
-            settings = apply_market_switch(settings, target)
-            save_settings(settings)
-    p = profile()
+    active_market = normalize_market(req_market) if req_market else get_market()
+    p = profile(active_market)
+    if req_market and settings.get("market") != active_market:
+        settings["market"] = active_market
+        settings["index_symbol"] = p.default_index_symbol
+        settings["universe"] = p.default_universe
+    universes = list(
+        (_US_UNIVERSES if active_market == "US" else _INDIA_UNIVERSES).keys()
+    )
     return 200, {
-        "market": get_market(),
+        "market": active_market,
         "markets": list(MARKET_OPTIONS),
         "profile": {
             "code": p.code,
@@ -56,7 +54,7 @@ def handle_meta(query: dict[str, list[str]]) -> tuple[int, dict[str, Any]]:
             ],
             "backtest_universes": dict(p.backtest_universes),
         },
-        "universes": list(UNIVERSES.keys()),
+        "universes": universes,
         "strategies": [{"key": k, "label": v} for k, v in STRATEGY_LABELS.items()],
         "timeframes": [
             {"key": "D", "label": "Daily"},
@@ -251,8 +249,9 @@ def handle_start_scan(
                     state.message = f"Done ({len(state.rows)} stocks)"
                     state.progress = 1.0
                     state.log(f"Scan complete: {len(state.rows)} stocks")
+                rows_to_save = list(state.rows)
             if not res.cancelled and not res.error:
-                save_results(state.rows)
+                save_results(rows_to_save)
         except Exception as ex:  # noqa: BLE001 - worker records failure in status
             with state.lock:
                 state.error = str(ex)

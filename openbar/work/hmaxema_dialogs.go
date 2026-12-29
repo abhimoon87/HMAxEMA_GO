@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -18,14 +16,13 @@ import (
 
 // hmaxemaDialogData holds transient dialog state for all Phase 3 workflows.
 type hmaxemaDialogData struct {
-	active string // "" | "settings" | "history" | "import" | "news" | "research" | "palette"
+	active string // "" | "backtest" | "history" | "import" | "news" | "research" | "palette"
 	rev    int
 
-	// Settings (dynamic from /api/settings/schema)
+	// Settings state (used by hmaxema_settings.go)
 	schema      *hmaxema.SettingsSchemaResponse
 	settings    map[string]any
 	settingSigs map[string]*ui.Signal[string]
-	settingTab  string // "all" | "cache" | "audit" | "backtest"
 	savingSet   bool
 
 	// Cache
@@ -70,7 +67,6 @@ func (a *application) hxDlg() *hmaxemaDialogData {
 	hx := a.hxState()
 	if hx.dlg == nil {
 		hx.dlg = &hmaxemaDialogData{
-			settingTab:  "all",
 			settingSigs: make(map[string]*ui.Signal[string]),
 			importSig:   ui.NewSignal(""),
 			palSig:      ui.NewSignal(""),
@@ -85,9 +81,6 @@ func (a *application) hxOpenDialog(kind string) {
 	d.rev++
 	hx := a.hxState()
 	switch kind {
-	case "settings":
-		a.hxLoadSettings()
-		a.hxLoadCache()
 	case "history":
 		a.hxLoadHistory()
 	case "news":
@@ -522,7 +515,7 @@ func (a *application) hxDialogHost() {
 			w, h := float32(760), float32(560)
 			if kind == "palette" {
 				w, h = 560, 420
-			} else if kind == "import" {
+			} else if kind == "import" || kind == "backtest" {
 				w, h = 500, 320
 			}
 			panel.Style(s.Width(w), s.Height(h), s.Background(hxPanelBG), s.BorderWidth(1), s.BorderColor(hxBorderL), s.Radius(10))
@@ -533,8 +526,9 @@ func (a *application) hxDialogHost() {
 				}
 				ui.DynamicOn(dlgRev.Get, func(_ int) {
 					switch kind {
-					case "settings":
-						a.hxSettingsDialogBody()
+					case "backtest":
+						a.hxDlgHeader("Backtest Runner (v1 / v2)")
+						a.hxBacktestTab()
 					case "history":
 						a.hxHistoryDialogBody()
 					case "import":
@@ -556,287 +550,6 @@ func (a *application) hxDlgHeader(title string) {
 		hxTopIcon("hx-dlg-x", clearIcon, hxTextDim, "Close (Esc)", a.hxCloseDialog)
 	})
 	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(hxBorder))
-}
-
-func (a *application) hxSettingsDialogBody() {
-	d := a.hxDlg()
-	a.hxDlgHeader("Settings, Cache, Audit & Backtest")
-	ui.Row().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		for _, t := range []struct{ key, lbl string }{
-			{"all", "All Settings"},
-			{"cache", "Cache"},
-			{"audit", "Stale Audit"},
-			{"backtest", "Backtest"},
-		} {
-			tk, tl := t.key, t.lbl
-			bg, tc := hxCardBG, hxTextDim
-			if d.settingTab == tk {
-				bg, tc = hxGreen.Alpha(0.16), hxGreen
-			}
-			ui.ButtonBase().Key("hx-set-tab-"+tk).Style(s.Padding(5, 12), s.Radius(6), s.Background(bg), s.BorderWidth(1), s.BorderColor(hxBorder), s.Cursor(s.CursorPointer)).Children(func() {
-				ui.Text(tl).Style(s.FontSize(12), s.TextColor(tc), s.SingleLine(true))
-			}).OnClick(func() {
-				d.settingTab = tk
-				if tk == "cache" {
-					a.hxLoadCache()
-				}
-				d.rev++
-				a.publishUI()
-			})
-		}
-		ui.Box().Style(s.Grow(1))
-		if d.settingTab == "all" {
-			ui.ButtonBase().Key("hx-set-reset").Style(s.Padding(5, 10), s.Radius(6), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorder), s.Cursor(s.CursorPointer)).Children(func() {
-				ui.Text("Restore Defaults").Style(s.FontSize(12), s.TextColor(hxOrange), s.SingleLine(true))
-			}).OnClick(func() {
-				if d.schema == nil {
-					return
-				}
-				if d.settings == nil {
-					d.settings = make(map[string]any, len(d.schema.Defaults))
-				}
-				for k, v := range d.schema.Defaults {
-					txt := hxSettingStr(v)
-					if sig, ok := d.settingSigs[k]; ok {
-						sig.Set(txt)
-					} else {
-						d.settingSigs[k] = ui.NewSignal(txt)
-					}
-					d.settings[k] = v
-				}
-				d.rev++
-				a.hxToast("Defaults restored — click Save Settings to persist", "warning")
-			})
-			lbl := "Save Settings (Ctrl+S)"
-			if d.savingSet {
-				lbl = "Saving…"
-			}
-			ui.ButtonBase().Key("hx-set-save").Style(s.Padding(5, 14), s.Radius(6), s.Background(hxGreen), s.Cursor(s.CursorPointer)).Children(func() {
-				ui.Text(lbl).Style(s.FontSize(12), s.TextColor(hxOnGreen), s.SingleLine(true))
-			}).OnClick(a.hxSaveSettings)
-		}
-	})
-
-	ui.ScrollView().Key("hx-set-scroll").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-			switch d.settingTab {
-			case "cache":
-				a.hxCacheCards()
-			case "audit":
-				a.hxAuditTab()
-			case "backtest":
-				a.hxBacktestTab()
-			default:
-				a.hxSettingsFields()
-			}
-		})
-	})
-}
-
-func hxSettingSection(key string) string {
-	switch {
-	case strings.Contains(key, "ma_type") || strings.Contains(key, "ma_len") || strings.Contains(key, "crossover"):
-		return "Moving Averages & Crossover"
-	case strings.HasPrefix(key, "ml_"):
-		return "Market Lens Pre-Filters"
-	case strings.HasPrefix(key, "use_"):
-		return "Data Providers"
-	case strings.Contains(key, "openbar") || strings.Contains(key, "cache") || strings.Contains(key, "stale"):
-		return "OpenBar & Cache Hygiene"
-	case strings.HasPrefix(key, "vp_"):
-		return "Volume Profile"
-	case strings.Contains(key, "adx") || strings.Contains(key, "chop") || strings.Contains(key, "slope") || strings.Contains(key, "flat") || strings.Contains(key, "sideways") || strings.Contains(key, "atr"):
-		return "Trend, Slope & Chop"
-	case strings.Contains(key, "rsi") || strings.Contains(key, "rs_") || strings.Contains(key, "vol"):
-		return "Momentum & Volume"
-	case strings.HasPrefix(key, "ui_") || key == "reduce_motion":
-		return "Appearance & UI Prefs"
-	default:
-		return "Strategy & Scan"
-	}
-}
-
-func (a *application) hxSettingOptions(key string) []string {
-	d := a.hxDlg()
-	switch key {
-	case "fast_ma_type", "slow_ma_type", "slope_ma_type":
-		if d.schema != nil && len(d.schema.MATypes) > 0 {
-			return d.schema.MATypes
-		}
-		return []string{"HMA", "EMA", "SMA", "KAMA", "VWMA"}
-	case "entry_mode":
-		if d.schema != nil && len(d.schema.EntryModes) > 0 {
-			return d.schema.EntryModes
-		}
-		return []string{"classic", "high_probability", "custom"}
-	case "strategy":
-		return []string{"daily_screener", "weekly_v4_swing"}
-	case "timeframe":
-		return []string{"D", "W", "M"}
-	case "data_period":
-		return []string{"6mo", "1y", "2y"}
-	case "trend_filter":
-		return []string{"All", "Bullish Only", "Bearish Only", "Bullish + Candle"}
-	case "market":
-		return []string{"IN", "US"}
-	}
-	return nil
-}
-
-func (a *application) hxSettingsFields() {
-	d := a.hxDlg()
-	if d.settings == nil {
-		ui.Text("Loading settings schema…").Style(s.FontSize(12), s.TextColor(hxTextDim))
-		return
-	}
-	sectionOrder := []string{
-		"Strategy & Scan",
-		"Moving Averages & Crossover",
-		"Momentum & Volume",
-		"Trend, Slope & Chop",
-		"Volume Profile",
-		"Market Lens Pre-Filters",
-		"Data Providers",
-		"OpenBar & Cache Hygiene",
-		"Appearance & UI Prefs",
-	}
-	groups := make(map[string][]string)
-	for k := range d.settings {
-		sec := hxSettingSection(k)
-		groups[sec] = append(groups[sec], k)
-	}
-	for _, sec := range sectionOrder {
-		keys := groups[sec]
-		if len(keys) == 0 {
-			continue
-		}
-		sort.Strings(keys)
-		hxMicroGap(strings.ToUpper(sec))
-		for _, k := range keys {
-			key := k
-			val := d.settings[key]
-			sig := d.settingSigs[key]
-			if sig == nil {
-				sig = ui.NewSignal(hxSettingStr(val))
-				d.settingSigs[key] = sig
-			}
-			hint := ""
-			if d.schema != nil {
-				if b, ok := d.schema.Bounds[key]; ok {
-					if b.Min != nil && b.Max != nil {
-						hint = fmt.Sprintf("[%g – %g]", *b.Min, *b.Max)
-					}
-				}
-			}
-			opts := a.hxSettingOptions(key)
-			ui.Row().Key("hx-sf-"+key).Style(s.Width(s.Fill), s.Padding(5, 8), s.Radius(6), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorder), s.Gap(10), s.Align(s.Center)).Children(func() {
-				ui.Column().Style(s.Width(250), s.Gap(1)).Children(func() {
-					ui.Text(key).Style(s.FontSize(12), s.TextColor(hxText), s.SingleLine(true))
-					if hint != "" {
-						ui.Text(hint).Style(s.FontSize(11), s.TextColor(hxTextFnt), s.SingleLine(true))
-					}
-				})
-				if _, isBool := val.(bool); isBool {
-					on := strings.EqualFold(sig.Peek(), "true")
-					lbl, col := "OFF", hxTextDim
-					if on {
-						lbl, col = "ON", hxGreen
-					}
-					ui.ButtonBase().Key("hx-sb-"+key).Style(s.Padding(3, 12), s.Radius(5), s.Background(col.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(col.Alpha(0.5)), s.Cursor(s.CursorPointer)).Children(func() {
-						ui.Text(lbl).Style(s.FontSize(12), s.TextColor(col))
-					}).OnClick(func() {
-						if on {
-							sig.Set("false")
-						} else {
-							sig.Set("true")
-						}
-						d.rev++
-						a.publishUI()
-					})
-					return
-				}
-				if len(opts) > 0 {
-					cur := sig.Peek()
-					ui.Row().Style(s.Grow(1), s.Gap(4), s.Align(s.Center)).Children(func() {
-						for _, o := range opts {
-							ov := o
-							bg, tc := hxCard2BG, hxTextDim
-							if cur == ov {
-								bg, tc = hxCyan.Alpha(0.18), hxCyan
-							}
-							ui.ButtonBase().Key("hx-so-"+key+"-"+ov).Style(s.Padding(3, 8), s.Radius(4), s.Background(bg), s.BorderWidth(1), s.BorderColor(hxBorder), s.Cursor(s.CursorPointer)).Children(func() {
-								ui.Text(ov).Style(s.FontSize(12), s.TextColor(tc), s.SingleLine(true))
-							}).OnClick(func() {
-								sig.Set(ov)
-								d.rev++
-								a.publishUI()
-							})
-						}
-					})
-					return
-				}
-				ui.TextInput(sig).Key("hx-si-"+key).Style(s.Grow(1), s.Height(28), s.Padding(0, 8), s.Radius(5), s.Background(hxCard2BG), s.BorderWidth(1), s.BorderColor(hxBorder), s.FontSize(12), s.TextColor(hxText))
-			})
-		}
-	}
-}
-
-func (a *application) hxCacheCards() {
-	d := a.hxDlg()
-	if d.cache == nil {
-		ui.Text("Loading cache status…").Style(s.FontSize(12), s.TextColor(hxTextDim))
-		return
-	}
-	cards := []struct {
-		kind, title, desc string
-		data              map[string]any
-	}{
-		{"neg", "Dead Symbols Cache", "Skips known delisted/empty tickers during scans.", d.cache.Negative},
-		{"enrich", "Enrichment Cache", "Stores Phase-2 fundamentals, FII/DII, and sentiment.", d.cache.Enrichment},
-		{"price", "Price Archive Cache", "Prunes stale OHLCV cache entries safely.", d.cache.Price},
-	}
-	for _, c := range cards {
-		ck := c.kind
-		raw, _ := json.Marshal(c.data)
-		ui.Row().Style(s.Width(s.Fill), s.Padding(12, 14), s.Radius(8), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorder), s.Gap(10), s.Align(s.Center)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.Gap(3)).Children(func() {
-				ui.Text(c.title).Style(s.FontSize(13), s.TextColor(hxText))
-				ui.Text(c.desc).Style(s.FontSize(12), s.TextColor(hxTextDim))
-				ui.Text(string(raw)).Style(s.FontSize(12), s.TextColor(hxCyan))
-			})
-			lbl := "Clear"
-			if ck == "price" {
-				lbl = "Prune"
-			}
-			ui.ButtonBase().Key("hx-cc-"+ck).Style(s.Padding(5, 12), s.Radius(6), s.Background(hxRed.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(hxRed.Alpha(0.5)), s.Cursor(s.CursorPointer)).Children(func() {
-				ui.Text(lbl).Style(s.FontSize(12), s.TextColor(hxRed))
-			}).OnClick(func() { a.hxClearCache(ck) })
-		})
-	}
-}
-
-func (a *application) hxAuditTab() {
-	d := a.hxDlg()
-	ui.Row().Style(s.Gap(8)).Children(func() {
-		lbl := "Run Stale-Member Audit"
-		if d.auditBusy {
-			lbl = "Running…"
-		}
-		ui.ButtonBase().Key("hx-aud-run").Style(s.Padding(6, 14), s.Radius(6), s.Background(hxCyan.Alpha(0.18)), s.BorderWidth(1), s.BorderColor(hxCyan), s.Cursor(s.CursorPointer)).Children(func() {
-			ui.Text(lbl).Style(s.FontSize(12), s.TextColor(hxCyan))
-		}).OnClick(a.hxRunAudit)
-		if d.audit != nil {
-			ui.ButtonBase().Key("hx-aud-apply").Style(s.Padding(6, 14), s.Radius(6), s.Background(hxGreen), s.Cursor(s.CursorPointer)).Children(func() {
-				ui.Text("Apply Fixes").Style(s.FontSize(12), s.TextColor(hxOnGreen))
-			}).OnClick(a.hxApplyAudit)
-		}
-	})
-	if d.audit != nil {
-		raw, _ := json.MarshalIndent(d.audit, "", "  ")
-		ui.Box().Style(s.Width(s.Fill), s.Padding(10), s.Radius(6), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorder)).Children(func() {
-			ui.Text(string(raw)).Style(s.FontSize(12), s.TextColor(hxTextDim))
-		})
-	}
 }
 
 func (a *application) hxBacktestTab() {
@@ -1041,10 +754,7 @@ func (a *application) hxPaletteBody(dlgRev *ui.Signal[int]) {
 			{"Run / Stop Scan", "CMD", func() { a.hxCloseDialog(); a.hxStartScan() }},
 			{"Scanner Settings", "VIEW", func() { a.hxOpenSettingsPage() }},
 			{"Backtest Runner (v1 / v2)", "DLG", func() {
-				a.hxOpenDialog("settings")
-				a.hxDlg().settingTab = "backtest"
-				a.hxDlg().rev++
-				a.publishUI()
+				a.hxOpenDialog("backtest")
 			}},
 			{"Scan History", "DLG", func() { a.hxOpenDialog("history") }},
 			{"Import WatchList Tickers", "DLG", func() { a.hxOpenDialog("import") }},

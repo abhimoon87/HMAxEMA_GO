@@ -18,27 +18,30 @@ import (
 	"candle/internal/hmaxema"
 )
 
-// Obsidian Terminal palette — exact match with scanner/shared/themes.py.
+// Matte Charcoal palette — inspired by reference dark dashboard (neutral charcoal, violet, electric cyan, indigo).
 var (
-	hxRailBG  = s.Hex("#09090b")
-	hxCanvas  = s.Hex("#0c0e12")
-	hxPanelBG = s.Hex("#0f1116")
-	hxCardBG  = s.Hex("#13161c")
-	hxCard2BG = s.Hex("#191d25")
-	hxRowAlt  = s.Hex("#0f1217")
-	hxRowHov  = s.Hex("#1b2029")
-	hxBorder  = s.Hex("#222631")
-	hxBorderL = s.Hex("#2f3544")
-	hxText    = s.Hex("#f8fafc")
-	hxTextDim = s.Hex("#cbd5e1")
-	hxTextFnt = s.Hex("#94a3b8")
-	hxGreen   = s.Hex("#10b981")
-	hxLime    = s.Hex("#84cc16")
-	hxOrange  = s.Hex("#f59e0b")
-	hxRed     = s.Hex("#ef4444")
-	hxCyan    = s.Hex("#38bdf8")
-	hxTrack   = s.Hex("#1f242e")
-	hxOnGreen = s.Hex("#052e16")
+	hxRailBG   = s.Hex("#262729")
+	hxCanvas   = s.Hex("#212224")
+	hxPanelBG  = s.Hex("#28292b")
+	hxCardBG   = s.Hex("#353639")
+	hxCard2BG  = s.Hex("#434448")
+	hxRowAlt   = s.Hex("#2a2b2e")
+	hxRowHov   = s.Hex("#3e3f44")
+	hxBorder   = s.Hex("#3d3e42")
+	hxBorderL  = s.Hex("#525358")
+	hxText     = s.Hex("#f4f4f6")
+	hxTextDim  = s.Hex("#c9cacf")
+	hxTextFnt  = s.Hex("#909299")
+	hxPurple   = s.Hex("#9b6bff")
+	hxIndigo   = s.Hex("#4653f0")
+	hxBarMuted = s.Hex("#67686d")
+	hxGreen    = s.Hex("#2ad18e")
+	hxLime     = s.Hex("#a3e635")
+	hxOrange   = s.Hex("#f5b841")
+	hxRed      = s.Hex("#f05a5a")
+	hxCyan     = s.Hex("#1ecbff")
+	hxTrack    = s.Hex("#4b4c52")
+	hxOnGreen  = s.Hex("#0b1a14")
 )
 
 type hmaxemaState struct {
@@ -1125,19 +1128,19 @@ func (a *application) hxRail() {
 	})
 	onSet := modelValue(a, func() bool { return a.hxState().settingsPage })
 	ui.Column().Style(s.Width(52), s.Height(s.Fill), s.NoShrink(true), s.Background(hxRailBG), s.BorderWidth(0, 1, 0, 0), s.BorderColor(hxBorder), s.Padding(12, 0), s.Align(s.Center), s.Gap(10)).Children(func() {
-		ui.Box().Style(s.Width(38), s.Height(38), s.Radius(8), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorderL), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			ui.Text("ABHI").Style(s.FontSize(12), s.FontWeight(700), s.TextColor(hxGreen), s.SingleLine(true))
+		ui.Box().Style(s.Width(38), s.Height(38), s.Radius(19), s.Background(hxPurple.Alpha(0.22)), s.BorderWidth(1), s.BorderColor(hxPurple.Alpha(0.7)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Text("ABHI").Style(s.FontSize(11), s.FontWeight(700), s.TextColor(hxPurple), s.SingleLine(true))
 		})
 		ui.DynamicOn(onDash.Get, func(active bool) {
-			b := ui.ButtonBase().Key("hx-nav-dash").Tooltip("Scan Results Dashboard").Style(s.Width(38), s.Height(38), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
+			b := ui.ButtonBase().Key("hx-nav-dash").Tooltip("Scan Results Dashboard").Style(s.Width(38), s.Height(38), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
 			if active {
-				b.Style(s.Background(hxGreen.Alpha(0.18)), s.BorderWidth(1), s.BorderColor(hxGreen.Alpha(0.65)))
+				b.Style(s.Background(hxCard2BG))
 			} else {
-				b.Style(s.Hover(s.Background(hxCard2BG)))
+				b.Style(s.Hover(s.Background(hxCardBG)))
 			}
-			col := hxTextDim
+			col := hxTextFnt
 			if active {
-				col = hxGreen
+				col = hxText
 			}
 			b.Children(func() {
 				ui.Icon(marketMapIcon).Style(s.Width(20), s.Height(20), s.TextColor(col))
@@ -1149,15 +1152,15 @@ func (a *application) hxRail() {
 			})
 		})
 		ui.DynamicOn(onSet.Get, func(active bool) {
-			b := ui.ButtonBase().Key("hx-nav-set").Tooltip("Scanner Settings (Ctrl+2)").Style(s.Width(38), s.Height(38), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
+			b := ui.ButtonBase().Key("hx-nav-set").Tooltip("Scanner Settings (Ctrl+2)").Style(s.Width(38), s.Height(38), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
 			if active {
-				b.Style(s.Background(hxGreen.Alpha(0.18)), s.BorderWidth(1), s.BorderColor(hxGreen.Alpha(0.65)))
+				b.Style(s.Background(hxCard2BG))
 			} else {
-				b.Style(s.Hover(s.Background(hxCard2BG)))
+				b.Style(s.Hover(s.Background(hxCardBG)))
 			}
-			col := hxTextDim
+			col := hxTextFnt
 			if active {
-				col = hxGreen
+				col = hxText
 			}
 			b.Children(func() {
 				ui.Icon(gearIcon).Style(s.Width(20), s.Height(20), s.TextColor(col))
@@ -1519,11 +1522,11 @@ func (a *application) hxDashboardBody() {
 			}
 
 			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Gap(8)).Children(func() {
-				// ── KPI + Score Histogram Strip ─────────────────────────
-			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorder), s.Radius(10), s.Padding(8, 14), s.Gap(8), s.Align(s.Center)).Children(func() {
-				hxKPIPill("AVG", fmt.Sprintf("%.1f", avg), hxLime, len(hx.rows) > 0)
-				hxKPIPill("HIGH", fmt.Sprintf("%.0f", high), hxGreen, len(hx.rows) > 0)
-				hxKPIPill("BULL", strconv.Itoa(bull), hxGreen, len(hx.rows) > 0)
+			// ── KPI Cards + Score Histogram Strip ───────────────────
+			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorder), s.Radius(14), s.Padding(10, 14), s.Gap(10), s.Align(s.Center)).Children(func() {
+				hxKPIPill("AVG", fmt.Sprintf("%.1f", avg), hxPurple, len(hx.rows) > 0)
+				hxKPIPill("HIGH", fmt.Sprintf("%.0f", high), hxIndigo, len(hx.rows) > 0)
+				hxKPIPill("BULL", strconv.Itoa(bull), hxCyan, len(hx.rows) > 0)
 				hxKPIPill("BEAR", strconv.Itoa(bear), hxRed, len(hx.rows) > 0)
 				ui.Box().Style(s.Grow(1))
 				ui.Text("tap a bar = min score").Style(s.FontSize(12), s.TextColor(hxTextFnt), s.SingleLine(true))
@@ -2001,13 +2004,18 @@ func (a *application) hxHistogram() {
 				if cnt > 0 {
 					barH = max(6, ratio*36)
 				}
-				col := hxScoreColor(float64(i*10 + 5))
+				col := hxBarMuted
 				isCut := i == cutIdx
-				ui.ButtonBase().Key(fmt.Sprintf("hx-hb-%d", i)).Style(s.Grow(1), s.Height(56), s.Background(hxCard2BG.Alpha(0.45)), s.Radius(2), s.Align(s.Center), s.Cursor(s.CursorPointer)).Children(func() {
+				if isCut {
+					col = hxCyan
+				} else if cnt > 0 && cnt == maxC {
+					col = hxIndigo
+				}
+				ui.ButtonBase().Key(fmt.Sprintf("hx-hb-%d", i)).Style(s.Grow(1), s.Height(56), s.Background(hxPanelBG.Alpha(0.45)), s.Radius(4), s.Align(s.Center), s.Cursor(s.CursorPointer)).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(56), s.Justify(s.End), s.Align(s.Center), s.Gap(1)).Children(func() {
 						if cnt > 0 {
 							ui.Text(strconv.Itoa(cnt)).Style(s.FontSize(11), s.TextColor(col), s.SingleLine(true))
-							ui.Box().Style(s.Width(s.Fill), s.Height(barH), s.Radius(2), s.Background(col.Alpha(0.9)))
+							ui.Box().Style(s.Width(s.Fill), s.Height(barH), s.Radius(3, 3, 0, 0), s.Background(col))
 						}
 						lCol := hxTextFnt
 						if isCut {
@@ -2268,9 +2276,13 @@ func (a *application) hxTopPicksDrawer() {
 			for i, r := range rows {
 				tk := r.Ticker
 				col := hxScoreColor(r.Total)
-				ui.Row().Key("hx-tp-"+tk).Style(s.Width(s.Fill), s.Padding(8, 8), s.Radius(8), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorder), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer)).Children(func() {
-					ui.Box().Style(s.Width(24), s.Height(24), s.Radius(12), s.Background(col.Alpha(0.18)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						ui.Text(strconv.Itoa(i+1)).Style(s.FontSize(12), s.TextColor(col))
+				ui.Row().Key("hx-tp-"+tk).Style(s.Width(s.Fill), s.Padding(10, 10), s.Radius(12), s.Background(hxCard2BG), s.BorderWidth(1), s.BorderColor(hxBorderL), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer)).Children(func() {
+					badgeCol := hxPurple
+					if i == 0 {
+						badgeCol = hxCyan
+					}
+					ui.Box().Style(s.Width(26), s.Height(26), s.Radius(13), s.Background(hxPanelBG), s.BorderWidth(2), s.BorderColor(badgeCol), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Text(strconv.Itoa(i+1)).Style(s.FontSize(12), s.FontWeight(700), s.TextColor(hxText))
 					})
 					ui.Column().Style(s.Grow(1), s.Gap(1)).Children(func() {
 						ui.Text(tk).Style(s.FontSize(12), s.TextColor(hxText), s.SingleLine(true))
@@ -2524,10 +2536,14 @@ func hxKPIPill(lbl, val string, col s.Color, hasData bool) {
 	if !hasData {
 		val = "—"
 	}
-	ui.Row().Style(s.Padding(5, 10), s.Radius(6), s.Background(hxPanelBG), s.BorderWidth(1), s.BorderColor(hxBorder), s.Gap(6), s.Align(s.Center)).Children(func() {
-		ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(col))
-		ui.Text(lbl).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(hxTextFnt), s.SingleLine(true))
-		ui.Text(val).Style(s.FontSize(15), s.FontWeight(700), s.FontFeatures("tnum"), s.TextColor(col), s.SingleLine(true))
+	ui.Column().Style(s.Width(96), s.Padding(8, 12), s.Radius(12), s.Background(hxCard2BG), s.BorderWidth(1), s.BorderColor(hxBorderL), s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(18), s.Height(18), s.Radius(9), s.Background(hxPanelBG), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.Background(col))
+			})
+			ui.Text(lbl).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(hxTextDim), s.SingleLine(true))
+		})
+		ui.Text(val).Style(s.FontSize(17), s.FontWeight(700), s.FontFeatures("tnum"), s.TextColor(hxText), s.SingleLine(true))
 	})
 }
 

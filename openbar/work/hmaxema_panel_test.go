@@ -59,18 +59,6 @@ func TestHxSafePineMAAndEntryTooltip(t *testing.T) {
 	}
 }
 
-func TestHxSettingSection(t *testing.T) {
-	if hxSettingSection("fast_ma_len") != "Moving Averages & Crossover" {
-		t.Fatal("wrong section for fast_ma_len")
-	}
-	if hxSettingSection("use_market_lens") != "Data Providers" {
-		t.Fatal("wrong section for use_market_lens")
-	}
-	if hxSettingSection("ui_hidden_cols") != "Appearance & UI Prefs" {
-		t.Fatal("wrong section for ui_hidden_cols")
-	}
-}
-
 func TestHxTop3Indices(t *testing.T) {
 	if got := hxTop3Indices(nil); got != nil {
 		t.Fatalf("expected nil for nil market, got %+v", got)

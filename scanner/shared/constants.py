@@ -6,6 +6,7 @@ that are referenced across multiple modules. Each constant includes a brief
 comment explaining its origin or purpose.
 """
 
+import re
 from pathlib import Path
 
 # Report output folder — shared by the GUI export and the backtest runner.
@@ -107,3 +108,53 @@ def score_keyword_sentiment(
     pos, neg = keyword_sentiment_counts(tokens, positive, negative)
     total = pos + neg
     return (pos - neg) / total if total else 0.0
+
+
+# Header-ish first cells ("Ticker", "Symbol", ...) are never holdings.
+_WATCHLIST_HEADERS = {
+    "TICKER",
+    "TICKERS",
+    "SYMBOL",
+    "SYMBOLS",
+    "SCRIP",
+    "SCRIPS",
+    "STOCK",
+    "STOCKS",
+    "NAME",
+    "NAMES",
+    "HOLDING",
+}
+_WATCHLIST_TOKEN = re.compile(r"^[A-Z0-9&.\-]{1,24}$")
+
+
+def parse_watchlist_text(text: str, limit: int = 1000) -> list[str]:
+    """Tickers parsed from pasted/file text for watchlist import.
+
+    Accepts plain ticker lists (one per line) and CSV (first column wins);
+    Yahoo-style ``.NS`` / ``.BO`` suffixes are stripped, headers skipped,
+    duplicates dropped, order preserved, capped at ``limit``.
+    """
+    from .market import is_us
+
+    seen: set[str] = set()
+    out: list[str] = []
+    us = is_us()
+    for line in (text or "").splitlines():
+        cell = line.split(",")[0].split(";")[0].strip().upper()
+        if us:
+            cell = cell.replace(".", "-").replace("/", "-")
+        else:
+            for suffix in (".NS", ".BO"):
+                if cell.endswith(suffix):
+                    cell = cell[: -len(suffix)]
+                    break
+            cell = cell.strip()
+        if not cell or cell in seen or cell in _WATCHLIST_HEADERS:
+            continue
+        if not _WATCHLIST_TOKEN.match(cell):
+            continue
+        seen.add(cell)
+        out.append(cell)
+        if len(out) >= limit:
+            break
+    return out

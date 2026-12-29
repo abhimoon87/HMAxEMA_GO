@@ -432,12 +432,6 @@ def _parse_bse_master_rows(text: str) -> tuple[list[str], dict[str, str]]:
     return sorted(set(symbols)), scrip_codes
 
 
-def _parse_bse_master_csv(text: str) -> list[str]:
-    """Official BSE equity-master CSV -> Active equity symbols."""
-    symbols, _ = _parse_bse_master_rows(text)
-    return symbols
-
-
 def _fetch_bse_via_api() -> list[str]:
     """Official BSE equity master (live, ~5,000 Active equities).
 

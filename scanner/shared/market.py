@@ -119,10 +119,6 @@ def profile(market: str | None = None) -> MarketProfile:
     return PROFILES[normalize_market(market if market is not None else get_market())]
 
 
-def currency_symbol() -> str:
-    return profile().currency
-
-
 def format_price(value, *, symbol: bool = True) -> str:
     """Format a price using the active market's currency and decimals."""
     p = profile()

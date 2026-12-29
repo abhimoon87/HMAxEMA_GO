@@ -7,14 +7,12 @@ views_results and views_settings. The command-palette matching
 toolkit-free so it stays unit-testable without a page.
 """
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
 import flet as ft
 
-from ..shared.constants import RESULT_COLS
-from ..shared.market import is_us
+from ..shared.constants import RESULT_COLS, parse_watchlist_text  # noqa: F401
 
 # ── Animation presets ───────────────────────────────────────────────
 ANIM_FAST = ft.Animation(200, ft.AnimationCurve.EASE_OUT)
@@ -365,51 +363,3 @@ def filter_actions(query: str, actions: list[PaletteAction]) -> list[PaletteActi
             scored.append((best if best is not None else 0.0, -i, a))
     scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
     return [a for _, _, a in scored]
-
-
-# Header-ish first cells ("Ticker", "Symbol", ...) are never holdings.
-_WATCHLIST_HEADERS = {
-    "TICKER",
-    "TICKERS",
-    "SYMBOL",
-    "SYMBOLS",
-    "SCRIP",
-    "SCRIPS",
-    "STOCK",
-    "STOCKS",
-    "NAME",
-    "NAMES",
-    "HOLDING",
-}
-_WATCHLIST_TOKEN = re.compile(r"^[A-Z0-9&.\-]{1,24}$")
-
-
-def parse_watchlist_text(text: str, limit: int = 1000) -> list[str]:
-    """Tickers parsed from pasted/file text for watchlist import.
-
-    Accepts plain ticker lists (one per line) and CSV (first column wins);
-    Yahoo-style ``.NS`` / ``.BO`` suffixes are stripped, headers skipped,
-    duplicates dropped, order preserved, capped at ``limit``.
-    """
-    seen: set[str] = set()
-    out: list[str] = []
-    us = is_us()
-    for line in (text or "").splitlines():
-        cell = line.split(",")[0].split(";")[0].strip().upper()
-        if us:
-            cell = cell.replace(".", "-").replace("/", "-")
-        else:
-            for suffix in (".NS", ".BO"):
-                if cell.endswith(suffix):
-                    cell = cell[: -len(suffix)]
-                    break
-            cell = cell.strip()
-        if not cell or cell in seen or cell in _WATCHLIST_HEADERS:
-            continue
-        if not _WATCHLIST_TOKEN.match(cell):
-            continue
-        seen.add(cell)
-        out.append(cell)
-        if len(out) >= limit:
-            break
-    return out

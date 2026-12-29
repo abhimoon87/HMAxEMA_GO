@@ -10,61 +10,61 @@ keeps working unchanged; "dark" is the only variant.
 
 THEMES = {
     "dark": {
-        # Base surfaces — neutral obsidian / zinc (no green mud)
-        "rail_bg": "#09090b",
-        "main_bg": "#0c0e12",
-        "panel_bg": "#0f1116",
-        # Cards / rows — subtle step elevation + crisp hairlines
-        "card": "#13161c",
-        "card2": "#191d25",
-        "border": "#222631",
-        "border_light": "#2f3544",
-        "row_alt": "#0f1217",
-        "row_hover": "#1b2029",
-        # Text — crisp neutral zinc hierarchy
-        "text": "#f4f4f5",
-        "text_dim": "#a1a1aa",
-        "text_faint": "#71717a",
-        # Accents — reserved for market signal & active state
-        "purple": "#10b981",
-        "pink": "#a78bfa",
-        "cyan": "#38bdf8",
-        "green": "#10b981",
-        "lime": "#84cc16",
-        "orange": "#f59e0b",
-        "red": "#ef4444",
-        "blue": "#2dd4bf",
-        "yellow": "#eab308",
-        "neon": "#10b981",
-        "macd": "#38bdf8",
-        "fund": "#eab308",
-        "hero_value": "#f4f4f5",
+        # Base surfaces — neutral matte charcoal (matches reference UI)
+        "rail_bg": "#262729",
+        "main_bg": "#212224",
+        "panel_bg": "#28292b",
+        # Cards / rows — soft rounded elevation + subtle hairlines
+        "card": "#353639",
+        "card2": "#434448",
+        "border": "#3d3e42",
+        "border_light": "#525358",
+        "row_alt": "#2a2b2e",
+        "row_hover": "#3e3f44",
+        # Text — crisp neutral white/gray hierarchy
+        "text": "#f4f4f6",
+        "text_dim": "#c9cacf",
+        "text_faint": "#909299",
+        # Accents — violet, electric cyan, indigo, semantic green/amber/red
+        "purple": "#9b6bff",
+        "pink": "#9b6bff",
+        "cyan": "#1ecbff",
+        "green": "#2ad18e",
+        "lime": "#a3e635",
+        "orange": "#f5b841",
+        "red": "#f05a5a",
+        "blue": "#4653f0",
+        "yellow": "#f5b841",
+        "neon": "#1ecbff",
+        "macd": "#1ecbff",
+        "fund": "#f5b841",
+        "hero_value": "#f4f4f6",
         # Controls
-        "option_bg": "#161920",
-        "option_drop": "#13161c",
-        "progress_bg": "#1f242e",
-        "progress_fg": "#10b981",
-        "chip_good": "#0f241c",
-        "chip_bad": "#2a1417",
-        "chip_neutral": "#191d25",
-        # Market strip (flat obsidian — no loud marketing gradient)
-        "hero_grad": ["#111318", "#111318"],
-        "hero_title": "#f4f4f5",
-        "hero_sub": "#a1a1aa",
-        # Flat canvas — no green radial wash
-        "bg_radial": "#0c0e12",
-        # Text sitting on an accent (emerald) button
-        "on_accent": "#052e16",
+        "option_bg": "#353639",
+        "option_drop": "#28292b",
+        "progress_bg": "#4b4c52",
+        "progress_fg": "#9b6bff",
+        "chip_good": "#223930",
+        "chip_bad": "#3d2628",
+        "chip_neutral": "#434448",
+        # Market strip
+        "hero_grad": ["#28292b", "#28292b"],
+        "hero_title": "#f4f4f6",
+        "hero_sub": "#c9cacf",
+        # Flat charcoal canvas
+        "bg_radial": "#212224",
+        # Text sitting on an accent button
+        "on_accent": "#0b1a14",
         # Profile avatar fallback tokens
-        "avatar_bg": "#191d25",
-        "avatar_text": "#e4e4e7",
-        "avatar_border": "#2f3544",
-        # Surface gradients (flattened for crisp modern look)
-        "grad_surface": ["#13161c", "#13161c"],
-        "grad_header": ["#0f1116", "#0f1116"],
-        # Transparent hero sweep (no neon wash)
+        "avatar_bg": "#434448",
+        "avatar_text": "#f4f4f6",
+        "avatar_border": "#525358",
+        # Surface gradients
+        "grad_surface": ["#353639", "#353639"],
+        "grad_header": ["#28292b", "#28292b"],
+        # Transparent hero sweep
         "hero_sweep": ["#00000000", "#00000000"],
-        # Restrained glow token (subtle focus ring only)
-        "glow_emerald": "#10b98126",
+        # Subtle violet focus glow
+        "glow_emerald": "#9b6bff26",
     },
 }

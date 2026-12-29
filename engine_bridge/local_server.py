@@ -301,6 +301,16 @@ def create_server(
 
 
 def main() -> None:
+    import multiprocessing
+
+    multiprocessing.freeze_support()
+    if len(sys.argv) >= 3 and sys.argv[1] == "--run-backtest":
+        if sys.argv[2] == "weekly_v4_swing":
+            from scanner.backend.backtest_v2 import main as bt_main
+        else:
+            from scanner.backend.backtest import main as bt_main
+        bt_main()
+        return
     port = int(os.environ.get("HMAXEMA_BRIDGE_PORT", DEFAULT_PORT))
     srv = create_server(DEFAULT_HOST, port)
     print(f"HMAxEMA engine bridge listening on http://{DEFAULT_HOST}:{port}")

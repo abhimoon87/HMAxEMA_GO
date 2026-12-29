@@ -22,11 +22,14 @@ __all__ = ["TTLCache"]
 
 import copy
 import hashlib
+import logging
 import threading
 import time
 from typing import Generic, TypeVar
 
 from .db import kv_clear, kv_get_json, kv_put_json
+
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
@@ -70,6 +73,7 @@ class TTLCache(Generic[T]):
         try:
             value = kv_get_json(self.namespace, key)
         except Exception:
+            logger.debug("TTLCache DB read failed for %s:%s", self.namespace, key, exc_info=True)
             return None
         if value is None:
             return None
@@ -86,7 +90,7 @@ class TTLCache(Generic[T]):
             try:
                 kv_put_json(self.namespace, key, value, expires=time.time() + self.ttl)
             except Exception:
-                pass
+                logger.debug("TTLCache DB write failed for %s:%s", self.namespace, key, exc_info=True)
 
     def clear(self) -> None:
         with self._lock:
@@ -96,7 +100,7 @@ class TTLCache(Generic[T]):
             try:
                 kv_clear(self.namespace)
             except Exception:
-                pass
+                logger.debug("TTLCache DB clear failed for %s", self.namespace, exc_info=True)
 
     def clear_expired(self) -> int:
         now = time.monotonic()

@@ -48,8 +48,8 @@ def update_position(
             pos.trail_stop = pos.target_price * (1 - settings["trail_pct"] / 100)
         pos.stop_loss = max(pos.stop_loss, pos.trail_stop)
 
-    # --- Update trailing stop ---
-    if pos.hit_target:
+    # --- Update trailing stop (starts on the bar after target is hit) ---
+    elif pos.hit_target:
         # Check trailing stop FIRST using the old peak/trail_stop
         # (low happens before close within a bar)
         if low <= pos.trail_stop:

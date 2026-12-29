@@ -25,16 +25,21 @@ def handle_save_settings(
     body: dict[str, Any], state: BridgeState | None = None
 ) -> tuple[int, dict[str, Any]]:
     from scanner.api.openbar_client import is_loopback_url
-    from scanner.backend.settings_store import load_settings, save_settings
+    from scanner.backend.settings_store import (
+        _sanitize_settings,
+        load_settings,
+        save_settings,
+    )
     from scanner.shared.market import set_market
 
     updates = body.get("settings") if isinstance(body.get("settings"), dict) else body
     if "openbar_url" in updates and not is_loopback_url(str(updates["openbar_url"])):
         return 400, {"error": "openbar_url must be a local loopback http:// address"}
+    clean_updates = _sanitize_settings(updates)
 
     def _apply() -> dict[str, Any]:
         merged = load_settings()
-        merged.update(updates)
+        merged.update(clean_updates)
         if "market" in merged:
             set_market(merged["market"])
         save_settings(merged)
@@ -67,10 +72,13 @@ def handle_settings_schema() -> tuple[int, dict[str, Any]]:
 
 
 def handle_watchlist_import(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-    from scanner.ui.ui_kit import parse_watchlist_text
+    from scanner.shared.constants import parse_watchlist_text
 
     text = str(body.get("text") or "")
-    limit = int(body.get("limit") or 1000)
+    try:
+        limit = int(body.get("limit") if body.get("limit") is not None else 1000)
+    except (TypeError, ValueError):
+        return 400, {"error": "limit must be an integer"}
     tickers = parse_watchlist_text(text, limit=max(1, min(5000, limit)))
     return 200, {"tickers": tickers, "count": len(tickers)}
 
@@ -85,8 +93,9 @@ def handle_export_html(
 
     with state.lock:
         rows = list(state.rows)
+        mkt = str(body.get("market") or "").strip() or state.active_market
     if not rows:
-        rows = load_results() or []
+        rows = load_results(market=mkt) or []
     if not rows:
         return 400, {"error": "No scan results to export"}
     settings = load_settings()
@@ -131,8 +140,9 @@ def handle_export_csv(
 
     with state.lock:
         rows = list(state.rows)
+        mkt = str(body.get("market") or "").strip() or state.active_market
     if not rows:
-        rows = load_results() or []
+        rows = load_results(market=mkt) or []
     if not rows:
         return 400, {"error": "No scan results to export"}
     os.makedirs(REPORTS_DIR, exist_ok=True)
@@ -235,10 +245,16 @@ def handle_start_backtest(
     html_path = os.path.join(REPORTS_DIR, "backtest_report.html")
     csv_path = os.path.join(REPORTS_DIR, "backtest_trades.csv")
 
+    cmd = (
+        [sys.executable, "--run-backtest", strategy]
+        if getattr(sys, "frozen", False)
+        else [sys.executable, "-m", mod]
+    )
+
     def _run() -> None:
         try:
             proc = subprocess.run(
-                [sys.executable, "-m", mod],
+                cmd,
                 cwd=str(Path(__file__).resolve().parents[1]),
                 capture_output=True,
                 text=True,
@@ -319,6 +335,8 @@ def handle_audit_run(
 def handle_audit_apply(
     body: dict[str, Any], state: BridgeState
 ) -> tuple[int, dict[str, Any]]:
+    if getattr(sys, "frozen", False):
+        return 400, {"error": "Cannot modify bundled universes.py in a frozen build"}
     from scanner.backend.audit_stale_members import apply_fixes
 
     with state.lock:

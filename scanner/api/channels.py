@@ -40,6 +40,7 @@ def run_channel(args: list, timeout: int = 20, env: dict | None = None) -> str |
     try:
         proc = subprocess.run(
             [exe, *args[1:]],
+            check=False,
             capture_output=True,
             text=True,
             encoding="utf-8",
