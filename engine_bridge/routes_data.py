@@ -128,12 +128,28 @@ def handle_results(
 
     scan_id_raw = _q1(query, "scan_id")
     market = _q1(query, "market") or None
+    with state.lock:
+        ver = state.version
+
+    def _cache(rows: list[dict[str, Any]], mkt: str | None) -> None:
+        with state.lock:
+            if not state.running and state.version == ver:
+                state.rows = list(rows)
+                if mkt:
+                    state.active_market = mkt
+
     if scan_id_raw:
         try:
             sid = int(scan_id_raw)
         except ValueError:
             return 400, {"error": "Invalid scan_id"}
         rows = load_results(scan_id=sid, market=market) or []
+        if market is None:
+            for sc in list_scans(limit=200) or []:
+                if sc.get("id") == sid and sc.get("market"):
+                    market = str(sc["market"])
+                    break
+        _cache(rows, market)
         return 200, {"scan_id": sid, "rows": rows, "source": "history"}
 
     with state.lock:
@@ -154,6 +170,7 @@ def handle_results(
         rows = load_results(scan_id=sid, market=market) if sid is not None else []
     else:
         rows = load_results() or []
+    _cache(rows, market)
     return 200, {"scan_id": sid, "rows": rows, "source": "db"}
 
 
@@ -298,12 +315,14 @@ def handle_detail(ticker: str, state: BridgeState) -> tuple[int, dict[str, Any]]
         }
         for name, key, max_score, role, _css in SCORE_CATS
     ]
+    with state.lock:
+        mkt = state.active_market
     return 200, {
         "ticker": row.get("ticker", ticker.upper()),
         "row": row,
         "signals": signals,
         "score_breakdown": breakdown,
-        "reasons": build_trade_reasons(row),
+        "reasons": build_trade_reasons(row, market=mkt),
     }
 
 

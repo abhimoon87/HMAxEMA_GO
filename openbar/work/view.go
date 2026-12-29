@@ -268,9 +268,20 @@ func (a *application) skin(c *ui.Context) skin {
 	home := a.readerWindow()
 	styleSignal := modelValue(a, func() style { return a.set.Chart })
 	ui.Watch(func() float32 { return float32(styleSignal.Get().Zoom) }, func(_, _ float32) { c.SetZoom(float32(a.uiZoom())) })
+	hxThemeRev := modelValue(a, func() int {
+		if a.hx == nil {
+			return 0
+		}
+		return a.hx.themeRev
+	})
 	makePalette := func(dark bool) palette {
 		st := styleSignal.Get()
-		return chartPalette(dark, &st)
+		_ = hxThemeRev.Get()
+		k := chartPalette(dark, &st)
+		if a.hx != nil && dark && st.Theme != "light" && st.Theme != "black" && !st.Background.set() {
+			k = hxOverlayChartPalette(k, a.hx.theme)
+		}
+		return k
 	}
 	ui.Watch(func() [2]palette { return [2]palette{makePalette(false), makePalette(true)} }, func(k, _ [2]palette) {
 		l, d := ui.LightTheme(), ui.DarkTheme()

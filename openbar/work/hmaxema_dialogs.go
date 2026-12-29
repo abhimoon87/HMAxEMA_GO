@@ -58,9 +58,12 @@ type hmaxemaDialogData struct {
 	resItems  []map[string]any
 	resBusy   bool
 
-	// Command Palette (Ctrl+K)
-	palSig *ui.Signal[string]
-	palQ   string
+	// Command Palette (Ctrl+K) — keyboard-navigable (ported from smallnest/uix command)
+	palSig  *ui.Signal[string]
+	palQ    string
+	palIdx  int
+	palPrev string
+	palList []hxPalItem
 }
 
 func (a *application) hxDlg() *hmaxemaDialogData {
@@ -93,6 +96,9 @@ func (a *application) hxOpenDialog(kind string) {
 		}
 	case "palette":
 		d.palQ = ""
+		d.palPrev = ""
+		d.palIdx = 0
+		d.palList = nil
 		d.palSig.Set("")
 	}
 	a.publishUI()
@@ -555,12 +561,8 @@ func (a *application) hxDlgHeader(title string) {
 func (a *application) hxBacktestTab() {
 	d := a.hxDlg()
 	ui.Row().Style(s.Gap(8)).Children(func() {
-		ui.ButtonBase().Key("hx-bt-v1").Style(s.Padding(6, 14), s.Radius(6), s.Background(hxGreen.Alpha(0.18)), s.BorderWidth(1), s.BorderColor(hxGreen), s.Cursor(s.CursorPointer)).Children(func() {
-			ui.Text("Run Daily Screener Backtest (v1)").Style(s.FontSize(12), s.TextColor(hxGreen))
-		}).OnClick(func() { a.hxRunBacktest("daily_screener") })
-		ui.ButtonBase().Key("hx-bt-v2").Style(s.Padding(6, 14), s.Radius(6), s.Background(hxCyan.Alpha(0.18)), s.BorderWidth(1), s.BorderColor(hxCyan), s.Cursor(s.CursorPointer)).Children(func() {
-			ui.Text("Run Weekly V4 Backtest (v2)").Style(s.FontSize(12), s.TextColor(hxCyan))
-		}).OnClick(func() { a.hxRunBacktest("weekly_v4_swing") })
+		hxBtn("hx-bt-v1", "Run Daily Screener Backtest (v1)", hxBtnPrimary, func() { a.hxRunBacktest("daily_screener") })
+		hxBtn("hx-bt-v2", "Run Weekly V4 Backtest (v2)", hxBtnSecondary, func() { a.hxRunBacktest("weekly_v4_swing") })
 	})
 	if d.btStatus != nil {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(10, 12), s.Radius(6), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorder), s.Gap(4)).Children(func() {
@@ -583,7 +585,7 @@ func (a *application) hxHistoryDialogBody() {
 		return
 	}
 	ui.ScrollView().Key("hx-hist-scroll").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(1, 4, 4, 1), s.Gap(4)).Children(func() {
 			if len(d.scans) == 0 {
 				ui.Text("No saved scans yet.").Style(s.FontSize(12), s.TextColor(hxTextDim))
 				return
@@ -595,10 +597,10 @@ func (a *application) hxHistoryDialogBody() {
 				ts, _ := sc["created_at"].(string)
 				cntF, _ := sc["rows"].(float64)
 				ui.Row().Key(fmt.Sprintf("hx-hs-%d", id)).Style(s.Width(s.Fill), s.Padding(8, 10), s.Radius(6), s.Background(hxCardBG), s.Hover(s.Background(hxRowHov)), s.BorderWidth(1), s.BorderColor(hxBorder), s.Gap(10), s.Align(s.Center), s.Cursor(s.CursorPointer)).Children(func() {
-					ui.Text(fmt.Sprintf("#%d", id)).Style(s.Width(42), s.FontSize(12), s.TextColor(hxCyan))
-					ui.Text(mkt).Style(s.Width(32), s.FontSize(12), s.TextColor(hxGreen))
+					ui.Text(fmt.Sprintf("#%d", id)).Style(s.Width(42), s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(hxCyan))
+					hxBadge(mkt, hxGreen)
 					ui.Text(ts).Style(s.Grow(1), s.FontSize(12), s.TextColor(hxText), s.SingleLine(true))
-					ui.Text(fmt.Sprintf("%.0f rows", cntF)).Style(s.Width(64), s.FontSize(12), s.TextColor(hxLime))
+					ui.Text(fmt.Sprintf("%.0f rows", cntF)).Style(s.Width(64), s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(hxLime))
 				}).OnClick(func() { a.hxLoadScanByID(id, mkt) })
 			}
 		})
@@ -612,9 +614,7 @@ func (a *application) hxImportDialogBody() {
 	ui.TextInput(d.importSig).Key("hx-imp-in").Placeholder("INFY, TCS, RELIANCE or AAPL MSFT NVDA").Style(s.Width(s.Fill), s.Height(110), s.Padding(8, 10), s.Radius(6), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorder), s.FontSize(12), s.TextColor(hxText))
 	ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
 		if a.openTickers != nil {
-			ui.ButtonBase().Key("hx-imp-file").Style(s.Padding(6, 12), s.Radius(6), s.Background(hxCard2BG), s.BorderWidth(1), s.BorderColor(hxCyan.Alpha(0.5)), s.Cursor(s.CursorPointer)).Children(func() {
-				ui.Text("Choose CSV / TXT…").Style(s.FontSize(12), s.TextColor(hxCyan))
-			}).OnClick(func() {
+			hxBtn("hx-imp-file", "Choose CSV / TXT…", hxBtnSecondary, func() {
 				a.spawn(func() {
 					data, err := a.openTickers()
 					if err != nil || len(data) == 0 {
@@ -629,16 +629,12 @@ func (a *application) hxImportDialogBody() {
 			})
 		}
 		ui.Box().Style(s.Grow(1))
-		ui.ButtonBase().Key("hx-imp-cancel").Style(s.Padding(6, 14), s.Radius(6), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorder), s.Cursor(s.CursorPointer)).Children(func() {
-			ui.Text("Cancel").Style(s.FontSize(12), s.TextColor(hxTextDim))
-		}).OnClick(a.hxCloseDialog)
+		hxBtn("hx-imp-cancel", "Cancel", hxBtnSecondary, a.hxCloseDialog)
 		lbl := "Import to WatchList"
 		if d.importBusy {
 			lbl = "Importing…"
 		}
-		ui.ButtonBase().Key("hx-imp-go").Style(s.Padding(6, 14), s.Radius(6), s.Background(hxGreen), s.Cursor(s.CursorPointer)).Children(func() {
-			ui.Text(lbl).Style(s.FontSize(12), s.TextColor(hxOnGreen))
-		}).OnClick(a.hxImportWatchlist)
+		hxBtn("hx-imp-go", lbl, hxBtnPrimary, a.hxImportWatchlist)
 	})
 }
 
@@ -650,9 +646,7 @@ func (a *application) hxNewsDialogBody() {
 		return
 	}
 	if d.articleURL != "" {
-		ui.ButtonBase().Key("hx-news-back").Style(s.Padding(4, 8), s.Radius(5), s.Background(hxCardBG), s.Cursor(s.CursorPointer)).Children(func() {
-			ui.Text("← Back to headlines").Style(s.FontSize(12), s.TextColor(hxCyan))
-		}).OnClick(func() {
+		hxBtn("hx-news-back", "← Back to headlines", hxBtnGhost, func() {
 			d.articleURL = ""
 			d.articleText = ""
 			d.rev++
@@ -668,7 +662,7 @@ func (a *application) hxNewsDialogBody() {
 		return
 	}
 	ui.ScrollView().Key("hx-news-scroll").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(1, 4, 4, 1), s.Gap(6)).Children(func() {
 			if len(d.newsItems) == 0 {
 				ui.Text("No headlines available.").Style(s.FontSize(12), s.TextColor(hxTextDim))
 				return
@@ -707,7 +701,7 @@ func (a *application) hxResearchDialogBody() {
 		return
 	}
 	ui.ScrollView().Key("hx-res-scroll").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(1, 4, 4, 1), s.Gap(6)).Children(func() {
 			if len(d.resItems) == 0 {
 				ui.Text("No research results returned (check EXA_API_KEY in api_config.json).").Style(s.FontSize(12), s.TextColor(hxTextDim))
 				return
@@ -734,60 +728,109 @@ func (a *application) hxResearchDialogBody() {
 }
 
 type hxPalItem struct {
-	label string
-	kind  string
-	run   func()
+	label    string
+	kind     string
+	keywords []string
+	run      func()
+}
+
+func (a *application) hxPaletteItems() []hxPalItem {
+	hx := a.hxState()
+	actions := []hxPalItem{
+		{"Run / Stop Scan", "CMD", []string{"start", "refresh", "fetch"}, func() { a.hxCloseDialog(); a.hxStartScan() }},
+		{"Scanner Settings", "VIEW", []string{"theme", "ma", "config", "preferences"}, func() { a.hxOpenSettingsPage() }},
+		{"Backtest Runner (v1 / v2)", "DLG", []string{"strategy", "simulate", "v4"}, func() { a.hxOpenDialog("backtest") }},
+		{"Scan History", "DLG", []string{"past", "previous", "saved"}, func() { a.hxOpenDialog("history") }},
+		{"Import WatchList Tickers", "DLG", []string{"csv", "paste", "add"}, func() { a.hxOpenDialog("import") }},
+		{"Export HTML Report", "EXP", []string{"save", "report", "share"}, func() { a.hxCloseDialog(); a.hxExport("html") }},
+		{"Export CSV", "EXP", []string{"spreadsheet", "excel", "download"}, func() { a.hxCloseDialog(); a.hxExport("csv") }},
+		{"Toggle Top Picks Drawer", "VIEW", []string{"best", "leaders", "top"}, func() { hx.topPicks = !hx.topPicks; hx.picksRev++; a.hxCloseDialog() }},
+		{"Toggle OpenBar Chart View", "VIEW", []string{"chart", "candles", "exit"}, func() { a.hxCloseDialog(); a.toggleHMAxEMA() }},
+	}
+	for _, r := range hx.rows {
+		tk := r.Ticker
+		actions = append(actions, hxPalItem{fmt.Sprintf("%s  (Score %.0f · %s)", tk, r.Total, r.CombinedRating), "SYM", []string{tk, r.CombinedRating, r.Sector}, func() {
+			a.hxCloseDialog()
+			a.hxSelectTicker(tk)
+		}})
+	}
+	return actions
+}
+
+func (a *application) hxPaletteMove(delta int) {
+	d := a.hxDlg()
+	if len(d.palList) == 0 {
+		return
+	}
+	d.palIdx = max(0, min(len(d.palList)-1, d.palIdx+delta))
+	d.rev++
+	a.publishUI()
+}
+
+func (a *application) hxPaletteSubmit() {
+	d := a.hxDlg()
+	if d.palIdx >= 0 && d.palIdx < len(d.palList) && d.palList[d.palIdx].run != nil {
+		d.palList[d.palIdx].run()
+	}
 }
 
 func (a *application) hxPaletteBody(dlgRev *ui.Signal[int]) {
 	d := a.hxDlg()
-	hx := a.hxState()
-	a.hxDlgHeader("Command Palette (Ctrl+K)")
-	ui.TextInput(d.palSig).Key("hx-pal-in").Placeholder("Type a command or ticker…").Style(s.Width(s.Fill), s.Height(34), s.Padding(0, 10), s.Radius(6), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxCyan), s.FontSize(12), s.TextColor(hxText)).OnChange(func() {
-		d.palQ = d.palSig.Peek()
-		d.rev++
-		a.publishUI()
+	a.hxDlgHeader("Command Palette")
+	ui.Row().Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 10), s.Radius(8), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxPurple.Alpha(0.75)), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Icon(searchIcon).Style(s.Width(15), s.Height(15), s.TextColor(hxPurple))
+		ui.TextInput(d.palSig).Key("hx-pal-in").Placeholder("Type a command, keyword, or ticker…").Style(s.Grow(1), s.MinWidth(0), s.BorderWidth(0), s.Background(s.Transparent), s.FontSize(13), s.TextColor(hxText)).OnChange(func() {
+			d.palQ = d.palSig.Peek()
+			d.rev++
+			a.publishUI()
+		})
+		hxKbd("Esc")
 	})
 	ui.DynamicOn(dlgRev.Get, func(_ int) {
-		q := strings.ToLower(strings.TrimSpace(d.palQ))
-		actions := []hxPalItem{
-			{"Run / Stop Scan", "CMD", func() { a.hxCloseDialog(); a.hxStartScan() }},
-			{"Scanner Settings", "VIEW", func() { a.hxOpenSettingsPage() }},
-			{"Backtest Runner (v1 / v2)", "DLG", func() {
-				a.hxOpenDialog("backtest")
-			}},
-			{"Scan History", "DLG", func() { a.hxOpenDialog("history") }},
-			{"Import WatchList Tickers", "DLG", func() { a.hxOpenDialog("import") }},
-			{"Export HTML Report", "EXP", func() { a.hxCloseDialog(); a.hxExport("html") }},
-			{"Export CSV", "EXP", func() { a.hxCloseDialog(); a.hxExport("csv") }},
-			{"Toggle Top Picks Drawer", "VIEW", func() { hx.topPicks = !hx.topPicks; hx.picksRev++; a.hxCloseDialog() }},
-			{"Toggle OpenBar Chart View", "VIEW", func() { a.hxCloseDialog(); a.toggleHMAxEMA() }},
+		shown := hxPaletteFilter(a.hxPaletteItems(), d.palQ, 40)
+		if d.palQ != d.palPrev {
+			d.palPrev = d.palQ
+			d.palIdx = 0
 		}
-		for _, r := range hx.rows {
-			tk := r.Ticker
-			actions = append(actions, hxPalItem{fmt.Sprintf("%s  (Score %.0f · %s)", tk, r.Total, r.CombinedRating), "SYM", func() {
-				a.hxCloseDialog()
-				a.hxSelectTicker(tk)
-			}})
+		if d.palIdx >= len(shown) {
+			d.palIdx = len(shown) - 1
 		}
+		d.palList = shown
 		ui.ScrollView().Key("hx-pal-scroll").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-				shown := 0
-				for i, it := range actions {
-					if q != "" && !strings.Contains(strings.ToLower(it.label), q) {
-						continue
-					}
-					if shown >= 40 {
-						break
-					}
-					shown++
+			ui.Column().Style(s.Width(s.Fill), s.Padding(1, 4, 4, 1), s.Gap(2)).Children(func() {
+				if len(shown) == 0 {
+					ui.Text("No matching commands or tickers.").Style(s.FontSize(12), s.TextColor(hxTextFnt))
+					return
+				}
+				for i, it := range shown {
 					item := it
-					ui.Row().Key(fmt.Sprintf("hx-pl-%d", i)).Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Radius(5), s.Hover(s.Background(hxRowHov)), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer)).Children(func() {
-						ui.Text(item.kind).Style(s.Width(38), s.FontSize(11), s.TextColor(hxCyan))
+					sel := i == d.palIdx
+					bg, bc := s.Transparent, s.Transparent
+					if sel {
+						bg, bc = hxCard2BG, hxPurple
+					}
+					ui.Row().Key(fmt.Sprintf("hx-pl-%d", i)).Style(s.Width(s.Fill), s.Height(34), s.Padding(0, 10), s.Radius(6), s.Background(bg), s.Hover(s.Background(hxRowHov)), s.BorderWidth(0, 0, 0, 2), s.BorderColor(bc), s.Gap(10), s.Align(s.Center), s.Cursor(s.CursorPointer)).Children(func() {
+						ui.Box().Style(s.Width(44), s.Align(s.Center)).Children(func() {
+							hxBadge(item.kind, hxPalKindColor(item.kind))
+						})
 						ui.Text(item.label).Style(s.Grow(1), s.FontSize(12), s.TextColor(hxText), s.SingleLine(true))
+						if sel {
+							hxKbd("↵")
+						}
 					}).OnClick(item.run)
 				}
 			})
+		})
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(hxBorder))
+		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+			hxKbd("↑↓")
+			ui.Text("Move").Style(s.FontSize(11), s.TextColor(hxTextFnt))
+			hxKbd("↵")
+			ui.Text("Run").Style(s.FontSize(11), s.TextColor(hxTextFnt))
+			hxKbd("Esc")
+			ui.Text("Close").Style(s.FontSize(11), s.TextColor(hxTextFnt))
+			ui.Box().Style(s.Grow(1))
+			ui.Text(fmt.Sprintf("%d match(es)", len(shown))).Style(s.FontSize(11), s.TextColor(hxTextFnt))
 		})
 	})
 }

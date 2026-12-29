@@ -26,7 +26,9 @@ def _num(val, default: float = 0.0) -> float:
     return num
 
 
-def build_trade_reasons(row: dict, max_reasons: int = 8) -> list[str]:
+def build_trade_reasons(
+    row: dict, max_reasons: int = 8, market: str | None = None
+) -> list[str]:
     """Return a list of concise reason strings for *row*.
 
     Reasons are ordered by importance (entry signal first, then trend,
@@ -100,7 +102,9 @@ def build_trade_reasons(row: dict, max_reasons: int = 8) -> list[str]:
         except (TypeError, ValueError):
             poc_n = None
         if poc_n:
-            reasons.append(f"Above Volume Profile POC at {format_price(poc_n)}")
+            reasons.append(
+                f"Above Volume Profile POC at {format_price(poc_n, market=market)}"
+            )
 
     if row.get("close_above_both_ma"):
         reasons.append("Price above both fast & slow MAs")

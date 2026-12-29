@@ -119,9 +119,9 @@ def profile(market: str | None = None) -> MarketProfile:
     return PROFILES[normalize_market(market if market is not None else get_market())]
 
 
-def format_price(value, *, symbol: bool = True) -> str:
-    """Format a price using the active market's currency and decimals."""
-    p = profile()
+def format_price(value, *, symbol: bool = True, market: str | None = None) -> str:
+    """Format a price using the active (or specified) market's currency and decimals."""
+    p = profile(market)
     try:
         num = float(value or 0)
     except (TypeError, ValueError):

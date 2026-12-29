@@ -99,3 +99,79 @@ func TestHxApplyThemeAndLoadPrefs(t *testing.T) {
 		t.Fatal("expected palette canvas color to change when switching themes")
 	}
 }
+
+func TestHxToggleWatchUnwatchesExisting(t *testing.T) {
+	a := savedApp(t)
+	a.hxState().market = "IN"
+	// Stage -> unstage
+	a.hxToggleWatch("INFY")
+	if !a.hxState().wlSelected["INFY"] {
+		t.Fatal("expected INFY to be staged")
+	}
+	a.hxToggleWatch("INFY")
+	if a.hxState().wlSelected["INFY"] {
+		t.Fatal("expected INFY to be unstaged")
+	}
+	// Already in WatchList -> unchecking removes it from WatchList
+	a.set.Watch = []string{"NSE:INFY"}
+	a.hxToggleWatch("INFY")
+	if a.watched("NSE:INFY") {
+		t.Fatal("expected NSE:INFY to be removed from WatchList")
+	}
+	if a.hxState().wlSelected["INFY"] {
+		t.Fatal("expected INFY not to be staged when unwatching")
+	}
+}
+
+func TestHxPaletteFilterKeywordsAndLimit(t *testing.T) {
+	items := []hxPalItem{
+		{label: "Scanner Settings", kind: "VIEW", keywords: []string{"theme", "ma"}},
+		{label: "Export CSV", kind: "EXP", keywords: []string{"excel", "download"}},
+		{label: "INFY", kind: "SYM", keywords: []string{"IT"}},
+	}
+	if got := hxPaletteFilter(items, "theme", 10); len(got) != 1 || got[0].label != "Scanner Settings" {
+		t.Fatalf("expected keyword match for theme, got %+v", got)
+	}
+	if got := hxPaletteFilter(items, "EXP", 10); len(got) != 1 || got[0].label != "Export CSV" {
+		t.Fatalf("expected kind match for EXP, got %+v", got)
+	}
+	if got := hxPaletteFilter(items, "", 2); len(got) != 2 {
+		t.Fatalf("expected limit 2, got %d", len(got))
+	}
+}
+
+func TestHxSignalTabsAndFreshCross(t *testing.T) {
+	b2, b5 := 2, 5
+	rows := []hmaxema.ResultRow{
+		{Ticker: "BUY1", EntrySignal: true, MACrossedAbove: true, CrossoverBarsAgo: &b2},
+		{Ticker: "ARM1", State: "ARMED"},
+		{Ticker: "OLD1", MACrossedAbove: true, CrossoverBarsAgo: &b5},
+		{Ticker: "WL1"},
+	}
+	isW := func(tk string) bool { return tk == "WL1" || tk == "BUY1" }
+	all, buy, armed, fresh, watch := hxSignalTabCounts(rows, isW)
+	if all != 4 || buy != 1 || armed != 1 || fresh != 1 || watch != 2 {
+		t.Fatalf("unexpected tab counts: all=%d buy=%d armed=%d fresh=%d watch=%d", all, buy, armed, fresh, watch)
+	}
+	if !hxRowInSignalTab(rows[0], "fresh", false) || hxRowInSignalTab(rows[2], "fresh", false) {
+		t.Fatal("expected only <=3 bar crossover in fresh tab")
+	}
+	if !hxRowInSignalTab(rows[1], "armed", false) || hxRowInSignalTab(rows[0], "armed", false) {
+		t.Fatal("unexpected armed tab filter behavior")
+	}
+	if !hxRowInSignalTab(rows[3], "watch", true) || hxRowInSignalTab(rows[3], "watch", false) {
+		t.Fatal("unexpected watch tab filter behavior")
+	}
+}
+
+func TestHxSplitReasonsAndChartPaletteSync(t *testing.T) {
+	str, rsk := hxSplitReasons([]string{"Strong RS", "Risk: High ATR", "Above POC", "Risk: Extended"})
+	if len(str) != 2 || len(rsk) != 2 || rsk[0] != "High ATR" || rsk[1] != "Extended" {
+		t.Fatalf("unexpected split: strengths=%+v risks=%+v", str, rsk)
+	}
+	base := themePalette(true)
+	em := hxOverlayChartPalette(base, "emerald")
+	if em.bg != hxThemeByKey("emerald").Canvas || em.bg == base.bg {
+		t.Fatalf("expected emerald chart bg sync, got %+v", em.bg)
+	}
+}

@@ -157,6 +157,58 @@ def test_detail_watchlist_import_and_settings_validation(bridge):
     assert "loopback" in bad["error"]
 
 
+def test_results_caches_rows_for_detail_lookup(bridge, monkeypatch):
+    import scanner.backend.settings_store as ss
+
+    port, state = bridge
+    state.rows = []
+    us_row = {
+        "ticker": "HII",
+        "total": 61.3,
+        "combined_rating": "EXCELLENT",
+        "close": 320.35,
+        "entry_signal": True,
+        "ma_bullish": True,
+        "above_poc": True,
+        "vp_poc": 306.39,
+        "rsi_val": 56.7,
+        "adx_val": 20.7,
+    }
+    monkeypatch.setattr(
+        ss,
+        "list_scans",
+        lambda limit=1, market=None: [{"id": 233, "market": "US"}]
+        if market in (None, "US")
+        else [],
+    )
+    monkeypatch.setattr(
+        ss,
+        "load_results",
+        lambda scan_id=None, market=None: [us_row] if scan_id == 233 else [],
+    )
+    code, res = _req(port, "GET", "/api/results?market=US")
+    assert code == 200
+    assert res["source"] == "db"
+    assert state.active_market == "US"
+    code, detail = _req(port, "GET", "/api/detail/HII")
+    assert code == 200
+    assert detail["ticker"] == "HII"
+    assert len(detail["score_breakdown"]) == 10
+    assert any("$306.39" in r for r in detail["reasons"])
+    assert not any("₹" in r for r in detail["reasons"])
+
+    # History branch without ?market= still resolves market & caches rows.
+    state.rows = []
+    state.active_market = "IN"
+    code, hres = _req(port, "GET", "/api/results?scan_id=233")
+    assert code == 200
+    assert hres["source"] == "history"
+    assert state.active_market == "US"
+    code, hdet = _req(port, "GET", "/api/detail/HII")
+    assert code == 200
+    assert any("$306.39" in r for r in hdet["reasons"])
+
+
 def test_scan_lifecycle_double_start_guard_and_cancel(bridge, monkeypatch):
     port, _state = bridge
     gate = threading.Event()

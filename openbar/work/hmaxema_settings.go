@@ -292,7 +292,7 @@ func (a *application) hxSettingsPageView() {
 				hero = "S&P 500"
 			}
 			ui.ScrollView().Key("hx-set-page-scroll").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(0, 4, 8, 0)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(1, 6, 8, 1)).Children(func() {
 					if d.settings == nil {
 						ui.Text("Loading settings…").Style(s.FontSize(13), s.TextColor(hxTextDim))
 						return
@@ -338,18 +338,13 @@ func (a *application) hxSettingsPageView() {
 				if d.auditBusy {
 					checkLbl = "Checking…"
 				}
-				ui.ButtonBase().Key("hx-st-audit").Style(s.Padding(5, 12), s.Radius(6), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorderL), s.Hover(s.Background(hxRowHov)), s.Cursor(s.CursorPointer)).Children(func() {
-					ui.Text(checkLbl).Style(s.FontSize(12), s.TextColor(hxTextDim), s.SingleLine(true))
-				}).OnClick(a.hxRunAudit)
-				hasFix := d.audit != nil
-				fixCol := hxTextFnt
-				if hasFix {
-					fixCol = hxTextDim
+				hxBtn("hx-st-audit", checkLbl, hxBtnSecondary, a.hxRunAudit)
+				fixVariant := hxBtnGhost
+				if d.audit != nil {
+					fixVariant = hxBtnSecondary
 				}
-				ui.ButtonBase().Key("hx-st-fix").Style(s.Padding(5, 12), s.Radius(6), s.Background(hxCardBG), s.BorderWidth(1), s.BorderColor(hxBorderL), s.Cursor(s.CursorPointer)).Children(func() {
-					ui.Text("Apply fixes").Style(s.FontSize(12), s.TextColor(fixCol), s.SingleLine(true))
-				}).OnClick(func() {
-					if hasFix {
+				hxBtn("hx-st-fix", "Apply fixes", fixVariant, func() {
+					if d.audit != nil {
 						a.hxApplyAudit()
 					}
 				})
@@ -362,16 +357,12 @@ func (a *application) hxSettingsPageView() {
 			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(4, 0, 2, 0), s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text("HMAxEMA Scanner · Go + MyGo + OpenBar").Style(s.FontSize(12), s.TextColor(hxTextFnt))
 				ui.Box().Style(s.Grow(1))
-				ui.ButtonBase().Key("hx-st-cancel").Style(s.Padding(7, 14), s.Radius(6), s.Hover(s.Background(hxRowHov)), s.Cursor(s.CursorPointer)).Children(func() {
-					ui.Text("Cancel").Style(s.FontSize(13), s.TextColor(hxCyan))
-				}).OnClick(a.hxCloseSettingsPage)
+				hxBtn("hx-st-cancel", "Cancel", hxBtnGhost, a.hxCloseSettingsPage)
 				saveLbl := "Save Settings"
 				if d.savingSet {
 					saveLbl = "Saving…"
 				}
-				ui.ButtonBase().Key("hx-st-save").Style(s.Padding(7, 18), s.Radius(6), s.Background(hxGreen), s.Cursor(s.CursorPointer)).Children(func() {
-					ui.Text(saveLbl).Style(s.FontSize(13), s.FontWeight(700), s.TextColor(hxOnGreen))
-				}).OnClick(a.hxValidateAndSaveSettings)
+				hxBtn("hx-st-save", saveLbl, hxBtnPrimary, a.hxValidateAndSaveSettings)
 			})
 		})
 	})
@@ -443,7 +434,7 @@ func (a *application) hxSettingsPageRow(key, label, kind string) {
 func (a *application) hxSettingInlinePick(key string, sig *ui.Signal[string], opts []string, labels map[string]string) {
 	d := a.hxDlg()
 	cur := sig.Peek()
-	ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Wrap(true), s.Justify(s.End), s.Gap(4), s.Align(s.Center)).Children(func() {
 		for _, o := range opts {
 			ov := o
 			txt := ov
@@ -456,8 +447,14 @@ func (a *application) hxSettingInlinePick(key string, sig *ui.Signal[string], op
 			if cur == ov {
 				bg, bc, tc = hxGreen.Alpha(0.18), hxGreen.Alpha(0.6), hxGreen
 			}
-			ui.ButtonBase().Key("hx-pick-"+key+"-"+ov).Style(s.Height(32), s.Padding(0, 10), s.Radius(6), s.Background(bg), s.BorderWidth(1), s.BorderColor(bc), s.Align(s.Center), s.Cursor(s.CursorPointer)).Children(func() {
-				ui.Text(txt).Style(s.FontSize(12), s.TextColor(tc), s.SingleLine(true))
+			ui.ButtonBase().Key("hx-pick-"+key+"-"+ov).Style(s.Height(32), s.Padding(0, 10), s.Radius(8), s.Background(bg), s.BorderWidth(1), s.BorderColor(bc), s.Hover(s.BorderColor(hxBorderL)), s.Align(s.Center), s.Cursor(s.CursorPointer)).Children(func() {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					if key == "ui_theme" {
+						tp := hxThemeByKey(ov)
+						ui.Box().Style(s.Width(12), s.Height(12), s.Radius(6), s.Background(tp.Canvas), s.BorderWidth(2), s.BorderColor(tp.Purple))
+					}
+					ui.Text(txt).Style(s.FontSize(12), s.TextColor(tc), s.SingleLine(true))
+				})
 			}).OnClick(func() {
 				sig.Set(ov)
 				if key == "ui_theme" {
@@ -481,8 +478,6 @@ func (a *application) hxStorageCard(title, status, btnLabel, kind string) {
 		if d.cacheBusy {
 			lbl = "…"
 		}
-		ui.ButtonBase().Key("hx-sc-"+kind).Style(s.Padding(4, 10), s.Radius(5), s.Background(hxCard2BG), s.BorderWidth(1), s.BorderColor(hxBorderL), s.Cursor(s.CursorPointer)).Children(func() {
-			ui.Text(lbl).Style(s.FontSize(12), s.TextColor(hxRed), s.SingleLine(true))
-		}).OnClick(func() { a.hxClearCache(kind) })
+		hxBtn("hx-sc-"+kind, lbl, hxBtnDestructive, func() { a.hxClearCache(kind) })
 	})
 }
