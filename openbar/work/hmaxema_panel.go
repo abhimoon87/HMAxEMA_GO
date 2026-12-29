@@ -67,14 +67,14 @@ var hxThemes = []hxThemePreset{
 		Track: s.Hex("#2c3b34"), OnGreen: s.Hex("#072219"),
 	},
 	{
-		Key: "aqua", Label: "Aqua",
-		RailBG: s.Hex("#d7f6f2"), Canvas: s.Hex("#e7faf8"), PanelBG: s.Hex("#dff8f5"),
-		CardBG: s.Hex("#ffffff"), Card2BG: s.Hex("#c9f2ed"), RowAlt: s.Hex("#f1fcfb"), RowHov: s.Hex("#d6f5f1"),
-		Border: s.Hex("#b8e8e2"), BorderL: s.Hex("#8fd8d0"),
-		Text: s.Hex("#0b2c32"), TextDim: s.Hex("#24555e"), TextFnt: s.Hex("#4d7d86"),
-		Purple: s.Hex("#00a6b8"), Indigo: s.Hex("#0277bd"), BarMuted: s.Hex("#8cd5cf"),
-		Green: s.Hex("#00a896"), Lime: s.Hex("#0d9488"), Orange: s.Hex("#c97b00"), Red: s.Hex("#d63851"), Cyan: s.Hex("#0097a7"),
-		Track: s.Hex("#cceae6"), OnGreen: s.Hex("#ffffff"),
+		Key: "emerald", Label: "Emerald",
+		RailBG: s.Hex("#061410"), Canvas: s.Hex("#081b15"), PanelBG: s.Hex("#0b221b"),
+		CardBG: s.Hex("#102e24"), Card2BG: s.Hex("#174032"), RowAlt: s.Hex("#0a1e18"), RowHov: s.Hex("#163a2e"),
+		Border: s.Hex("#1c4a3a"), BorderL: s.Hex("#296952"),
+		Text: s.Hex("#ecfdf5"), TextDim: s.Hex("#a7f3d0"), TextFnt: s.Hex("#6ca993"),
+		Purple: s.Hex("#10b981"), Indigo: s.Hex("#059669"), BarMuted: s.Hex("#2d5e4d"),
+		Green: s.Hex("#34d399"), Lime: s.Hex("#84cc16"), Orange: s.Hex("#fbbf24"), Red: s.Hex("#fb7185"), Cyan: s.Hex("#2dd4bf"),
+		Track: s.Hex("#184235"), OnGreen: s.Hex("#042319"),
 	},
 }
 

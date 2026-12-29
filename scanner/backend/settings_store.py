@@ -303,7 +303,7 @@ def _sanitize_settings(saved: dict) -> dict:
                 or (key == "ui_density" and val in ("comfort", "compact"))
                 or (
                     key == "ui_theme"
-                    and val in ("charcoal", "obsidian", "midnight", "forest", "aqua")
+                    and val in ("charcoal", "obsidian", "midnight", "forest", "emerald")
                 )
                 or (key == "ui_hidden_cols" and isinstance(val, str))
                 or (

@@ -278,10 +278,14 @@ def test_settings_sanitize_limit_400_and_smoke_routes(bridge, monkeypatch, tmp_p
     assert saved["fast_ma_len"] == 40
     assert saved["min_score"] == 50.0
     assert saved["ui_theme"] == "midnight"
+    code, _ = _req(port, "POST", "/api/settings", {"ui_theme": "emerald"})
+    assert code == 200 and saved["ui_theme"] == "emerald"
     code, _ = _req(port, "POST", "/api/settings", {"ui_theme": "aqua"})
-    assert code == 200 and saved["ui_theme"] == "aqua"
+    assert code == 200 and saved["ui_theme"] == "emerald"
+    code, _ = _req(port, "POST", "/api/settings", {"ui_theme": "frost"})
+    assert code == 200 and saved["ui_theme"] == "emerald"
     code, _ = _req(port, "POST", "/api/settings", {"ui_theme": "neon-banana"})
-    assert code == 200 and saved["ui_theme"] == "aqua"
+    assert code == 200 and saved["ui_theme"] == "emerald"
 
     # GET /api/meta?market=... does not persist market change
     code, meta_us = _req(port, "GET", "/api/meta?market=US")
