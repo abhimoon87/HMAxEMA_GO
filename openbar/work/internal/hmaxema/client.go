@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -610,7 +611,72 @@ func (c *Client) IndiaQuarterly(ctx context.Context, ticker string) (IndiaQuarte
 
 // ── Python sidecar lifecycle ────────────────────────────────────────
 
-// EnsureSidecar starts HMAxEMA_GO/engine_bridge/local_server.py if /health is down.
+// resolveRootDir locates the HMAxEMA_GO root containing engine_bridge/local_server.py.
+func resolveRootDir(explicit string) string {
+	if r := strings.TrimSpace(explicit); r != "" {
+		return filepath.Clean(r)
+	}
+	if r := strings.TrimSpace(os.Getenv("HMAXEMA_GO_ROOT")); r != "" {
+		return filepath.Clean(r)
+	}
+	hasBridge := func(dir string) bool {
+		info, err := os.Stat(filepath.Join(dir, "engine_bridge", "local_server.py"))
+		return err == nil && !info.IsDir()
+	}
+	walkUp := func(start string) string {
+		dir := filepath.Clean(start)
+		for i := 0; i < 6; i++ {
+			if hasBridge(dir) {
+				return dir
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
+		return ""
+	}
+	if exe, err := os.Executable(); err == nil {
+		if found := walkUp(filepath.Dir(exe)); found != "" {
+			return found
+		}
+	}
+	if wd, err := os.Getwd(); err == nil {
+		if found := walkUp(wd); found != "" {
+			return found
+		}
+	}
+	return ""
+}
+
+// findPython picks the project venv Python when present, falling back to PATH.
+func findPython(rootDir string) string {
+	var venvs, bins []string
+	if runtime.GOOS == "windows" {
+		venvs = []string{filepath.Join(rootDir, ".venv", "Scripts", "python.exe")}
+		bins = []string{"python", "py"}
+	} else {
+		venvs = []string{
+			filepath.Join(rootDir, ".venv", "bin", "python3"),
+			filepath.Join(rootDir, ".venv", "bin", "python"),
+		}
+		bins = []string{"python3", "python"}
+	}
+	for _, p := range venvs {
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+			return p
+		}
+	}
+	for _, name := range bins {
+		if p, err := exec.LookPath(name); err == nil {
+			return p
+		}
+	}
+	return bins[0]
+}
+
+// EnsureSidecar starts engine_bridge/local_server.py if /health is down.
 func (c *Client) EnsureSidecar(ctx context.Context, rootDir string) error {
 	hCtx, cancel := context.WithTimeout(ctx, 700*time.Millisecond)
 	_, err := c.Health(hCtx)
@@ -618,20 +684,15 @@ func (c *Client) EnsureSidecar(ctx context.Context, rootDir string) error {
 	if err == nil {
 		return nil
 	}
+	rootDir = resolveRootDir(rootDir)
 	if rootDir == "" {
-		rootDir = os.Getenv("HMAXEMA_GO_ROOT")
+		return errors.New("HMAxEMA_GO root not found (set HMAXEMA_GO_ROOT)")
 	}
-	if rootDir == "" {
-		rootDir = `C:\AssusBKP\HMAxEMA_GO`
-	}
-	py := filepath.Join(rootDir, ".venv", "Scripts", "python.exe")
 	srv := filepath.Join(rootDir, "engine_bridge", "local_server.py")
-	if _, statErr := os.Stat(py); statErr != nil {
-		py = "python"
-	}
 	if _, statErr := os.Stat(srv); statErr != nil {
 		return fmt.Errorf("engine bridge not found at %s", srv)
 	}
+	py := findPython(rootDir)
 	cmd := exec.Command(py, srv)
 	cmd.Dir = rootDir
 	hideSidecarWindow(cmd)
@@ -652,6 +713,7 @@ func (c *Client) EnsureSidecar(ctx context.Context, rootDir string) error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	c.Stop()
 	return errors.New("engine bridge started but /health did not respond in time")
 }
 

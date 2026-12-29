@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-# Self-contained root: imports the local copy at C:\AssusBKP\HMAxEMA_GO\scanner.
+# Self-contained root: imports the local scanner/ package relative to this repo.
 _BRIDGE_DIR = str(Path(__file__).resolve().parent)
 if _BRIDGE_DIR not in sys.path:
     sys.path.insert(0, _BRIDGE_DIR)

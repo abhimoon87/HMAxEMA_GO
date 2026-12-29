@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -184,5 +187,50 @@ func TestHasFIIDIIAndExtendedEndpoints(t *testing.T) {
 	}
 	if ii, err := cl.IndiaInstitutional(ctx, "INFY"); err != nil || !ii.Available {
 		t.Fatalf("IndiaInstitutional failed: %+v %v", ii, err)
+	}
+}
+
+func TestResolveRootDirAndFindPython(t *testing.T) {
+	root := t.TempDir()
+	bridge := filepath.Join(root, "engine_bridge")
+	if err := os.MkdirAll(bridge, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bridge, "local_server.py"), []byte("# stub\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(root, "openbar", "work")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("HMAXEMA_GO_ROOT", "")
+	if got := resolveRootDir(root); got != filepath.Clean(root) {
+		t.Fatalf("explicit resolveRootDir = %q, want %q", got, root)
+	}
+	t.Setenv("HMAXEMA_GO_ROOT", root)
+	if got := resolveRootDir(""); got != filepath.Clean(root) {
+		t.Fatalf("env resolveRootDir = %q, want %q", got, root)
+	}
+	t.Setenv("HMAXEMA_GO_ROOT", "")
+	t.Chdir(sub)
+	if got := resolveRootDir(""); got != filepath.Clean(root) {
+		t.Fatalf("cwd walk-up resolveRootDir = %q, want %q", got, root)
+	}
+
+	var fakePy string
+	if runtime.GOOS == "windows" {
+		fakePy = filepath.Join(root, ".venv", "Scripts", "python.exe")
+	} else {
+		fakePy = filepath.Join(root, ".venv", "bin", "python3")
+	}
+	if err := os.MkdirAll(filepath.Dir(fakePy), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fakePy, []byte(""), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := findPython(root); got != fakePy {
+		t.Fatalf("findPython = %q, want %q", got, fakePy)
 	}
 }
