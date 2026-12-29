@@ -273,10 +273,15 @@ def test_settings_sanitize_limit_400_and_smoke_routes(bridge, monkeypatch, tmp_p
     saved = {}
     monkeypatch.setattr("scanner.backend.settings_store.load_settings", lambda: {"market": "IN", "fast_ma_len": 40, "min_score": 50.0})
     monkeypatch.setattr("scanner.backend.settings_store.save_settings", lambda s: saved.update(s))
-    code, _ = _req(port, "POST", "/api/settings", {"fast_ma_len": -5, "min_score": "bad"})
+    code, _ = _req(port, "POST", "/api/settings", {"fast_ma_len": -5, "min_score": "bad", "ui_theme": "midnight"})
     assert code == 200
     assert saved["fast_ma_len"] == 40
     assert saved["min_score"] == 50.0
+    assert saved["ui_theme"] == "midnight"
+    code, _ = _req(port, "POST", "/api/settings", {"ui_theme": "aqua"})
+    assert code == 200 and saved["ui_theme"] == "aqua"
+    code, _ = _req(port, "POST", "/api/settings", {"ui_theme": "neon-banana"})
+    assert code == 200 and saved["ui_theme"] == "aqua"
 
     # GET /api/meta?market=... does not persist market change
     code, meta_us = _req(port, "GET", "/api/meta?market=US")

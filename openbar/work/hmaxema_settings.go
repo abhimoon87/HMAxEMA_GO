@@ -25,6 +25,7 @@ var hxSettingsSpec = []hxSettingGroup{
 	{
 		title: "Appearance",
 		fields: []hxSettingField{
+			{"ui_theme", "Color theme", "theme"},
 			{"reduce_motion", "Reduce motion (no transitions/animations)", "bool"},
 		},
 	},
@@ -130,6 +131,11 @@ func (a *application) hxCloseSettingsPage() {
 	if !hx.settingsPage {
 		return
 	}
+	if saved, ok := hx.settings["ui_theme"].(string); ok && saved != "" {
+		a.hxSetTheme(saved)
+	} else {
+		a.hxSetTheme("charcoal")
+	}
 	hx.settingsPage = false
 	hx.settingsErr = ""
 	hx.dashRev++
@@ -217,6 +223,8 @@ func (a *application) hxValidateAndSaveSettings() {
 				} else {
 					updates[f.key] = raw
 				}
+			case "theme":
+				updates[f.key] = hxThemeByKey(raw).Key
 			case "str":
 				if f.key == "openbar_url" {
 					raw = strings.TrimRight(raw, "/")
@@ -402,6 +410,17 @@ func (a *application) hxSettingsPageRow(key, label, kind string) {
 				d.rev++
 				a.publishUI()
 			})
+		case "theme":
+			if sig.Peek() == "" {
+				sig.Set(hxThemeByKey(a.hxState().theme).Key)
+			}
+			keys := make([]string, len(hxThemes))
+			labels := make(map[string]string, len(hxThemes))
+			for i, t := range hxThemes {
+				keys[i] = t.Key
+				labels[t.Key] = t.Label
+			}
+			a.hxSettingInlinePick(key, sig, keys, labels)
 		case "ma_type":
 			a.hxSettingInlinePick(key, sig, []string{"HMA", "EMA", "SMA", "KAMA", "VWMA"}, nil)
 		case "entry_mode":
@@ -441,6 +460,9 @@ func (a *application) hxSettingInlinePick(key string, sig *ui.Signal[string], op
 				ui.Text(txt).Style(s.FontSize(12), s.TextColor(tc), s.SingleLine(true))
 			}).OnClick(func() {
 				sig.Set(ov)
+				if key == "ui_theme" {
+					a.hxSetTheme(ov)
+				}
 				d.rev++
 				a.publishUI()
 			})

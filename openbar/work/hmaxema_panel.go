@@ -18,30 +18,111 @@ import (
 	"candle/internal/hmaxema"
 )
 
-// Matte Charcoal palette — inspired by reference dark dashboard (neutral charcoal, violet, electric cyan, indigo).
+type hxThemePreset struct {
+	Key, Label                                                     string
+	RailBG, Canvas, PanelBG, CardBG, Card2BG, RowAlt, RowHov       s.Color
+	Border, BorderL, Text, TextDim, TextFnt                        s.Color
+	Purple, Indigo, BarMuted, Green, Lime, Orange, Red, Cyan, Track, OnGreen s.Color
+}
+
+var hxThemes = []hxThemePreset{
+	{
+		Key: "charcoal", Label: "Charcoal",
+		RailBG: s.Hex("#262729"), Canvas: s.Hex("#212224"), PanelBG: s.Hex("#28292b"),
+		CardBG: s.Hex("#353639"), Card2BG: s.Hex("#434448"), RowAlt: s.Hex("#2a2b2e"), RowHov: s.Hex("#3e3f44"),
+		Border: s.Hex("#3d3e42"), BorderL: s.Hex("#525358"),
+		Text: s.Hex("#f4f4f6"), TextDim: s.Hex("#c9cacf"), TextFnt: s.Hex("#909299"),
+		Purple: s.Hex("#9b6bff"), Indigo: s.Hex("#4653f0"), BarMuted: s.Hex("#67686d"),
+		Green: s.Hex("#2ad18e"), Lime: s.Hex("#a3e635"), Orange: s.Hex("#f5b841"), Red: s.Hex("#f05a5a"), Cyan: s.Hex("#1ecbff"),
+		Track: s.Hex("#4b4c52"), OnGreen: s.Hex("#0b1a14"),
+	},
+	{
+		Key: "obsidian", Label: "Obsidian",
+		RailBG: s.Hex("#09090b"), Canvas: s.Hex("#0c0e12"), PanelBG: s.Hex("#0f1116"),
+		CardBG: s.Hex("#13161c"), Card2BG: s.Hex("#191d25"), RowAlt: s.Hex("#0f1217"), RowHov: s.Hex("#1b2029"),
+		Border: s.Hex("#222631"), BorderL: s.Hex("#2f3544"),
+		Text: s.Hex("#f8fafc"), TextDim: s.Hex("#cbd5e1"), TextFnt: s.Hex("#94a3b8"),
+		Purple: s.Hex("#a78bfa"), Indigo: s.Hex("#6366f1"), BarMuted: s.Hex("#475569"),
+		Green: s.Hex("#10b981"), Lime: s.Hex("#84cc16"), Orange: s.Hex("#f59e0b"), Red: s.Hex("#ef4444"), Cyan: s.Hex("#38bdf8"),
+		Track: s.Hex("#1f242e"), OnGreen: s.Hex("#052e16"),
+	},
+	{
+		Key: "midnight", Label: "Midnight",
+		RailBG: s.Hex("#0b1120"), Canvas: s.Hex("#0f172a"), PanelBG: s.Hex("#111b31"),
+		CardBG: s.Hex("#1a2540"), Card2BG: s.Hex("#243254"), RowAlt: s.Hex("#131d35"), RowHov: s.Hex("#223052"),
+		Border: s.Hex("#263554"), BorderL: s.Hex("#384c75"),
+		Text: s.Hex("#f1f5f9"), TextDim: s.Hex("#cbd5e1"), TextFnt: s.Hex("#8ca0c2"),
+		Purple: s.Hex("#818cf8"), Indigo: s.Hex("#4f46e5"), BarMuted: s.Hex("#475b82"),
+		Green: s.Hex("#2dd4bf"), Lime: s.Hex("#a3e635"), Orange: s.Hex("#fbbf24"), Red: s.Hex("#fb7185"), Cyan: s.Hex("#38bdf8"),
+		Track: s.Hex("#243456"), OnGreen: s.Hex("#06202b"),
+	},
+	{
+		Key: "forest", Label: "Forest",
+		RailBG: s.Hex("#111715"), Canvas: s.Hex("#151c19"), PanelBG: s.Hex("#19211e"),
+		CardBG: s.Hex("#212b27"), Card2BG: s.Hex("#2b3833"), RowAlt: s.Hex("#18201d"), RowHov: s.Hex("#28352f"),
+		Border: s.Hex("#2b3832"), BorderL: s.Hex("#3d4f47"),
+		Text: s.Hex("#eef4f1"), TextDim: s.Hex("#c0cec7"), TextFnt: s.Hex("#879c93"),
+		Purple: s.Hex("#7fd4b3"), Indigo: s.Hex("#3f9c88"), BarMuted: s.Hex("#4d6259"),
+		Green: s.Hex("#34d399"), Lime: s.Hex("#a3e635"), Orange: s.Hex("#eab308"), Red: s.Hex("#f87171"), Cyan: s.Hex("#5eead4"),
+		Track: s.Hex("#2c3b34"), OnGreen: s.Hex("#072219"),
+	},
+	{
+		Key: "aqua", Label: "Aqua",
+		RailBG: s.Hex("#d7f6f2"), Canvas: s.Hex("#e7faf8"), PanelBG: s.Hex("#dff8f5"),
+		CardBG: s.Hex("#ffffff"), Card2BG: s.Hex("#c9f2ed"), RowAlt: s.Hex("#f1fcfb"), RowHov: s.Hex("#d6f5f1"),
+		Border: s.Hex("#b8e8e2"), BorderL: s.Hex("#8fd8d0"),
+		Text: s.Hex("#0b2c32"), TextDim: s.Hex("#24555e"), TextFnt: s.Hex("#4d7d86"),
+		Purple: s.Hex("#00a6b8"), Indigo: s.Hex("#0277bd"), BarMuted: s.Hex("#8cd5cf"),
+		Green: s.Hex("#00a896"), Lime: s.Hex("#0d9488"), Orange: s.Hex("#c97b00"), Red: s.Hex("#d63851"), Cyan: s.Hex("#0097a7"),
+		Track: s.Hex("#cceae6"), OnGreen: s.Hex("#ffffff"),
+	},
+}
+
+func hxThemeByKey(key string) hxThemePreset {
+	for _, t := range hxThemes {
+		if t.Key == key {
+			return t
+		}
+	}
+	return hxThemes[0]
+}
+
+func hxApplyTheme(key string) string {
+	t := hxThemeByKey(key)
+	hxRailBG, hxCanvas, hxPanelBG = t.RailBG, t.Canvas, t.PanelBG
+	hxCardBG, hxCard2BG, hxRowAlt, hxRowHov = t.CardBG, t.Card2BG, t.RowAlt, t.RowHov
+	hxBorder, hxBorderL = t.Border, t.BorderL
+	hxText, hxTextDim, hxTextFnt = t.Text, t.TextDim, t.TextFnt
+	hxPurple, hxIndigo, hxBarMuted = t.Purple, t.Indigo, t.BarMuted
+	hxGreen, hxLime, hxOrange, hxRed, hxCyan = t.Green, t.Lime, t.Orange, t.Red, t.Cyan
+	hxTrack, hxOnGreen = t.Track, t.OnGreen
+	return t.Key
+}
+
+// Active palette vars — mutated together by hxApplyTheme (default: Charcoal).
 var (
-	hxRailBG   = s.Hex("#262729")
-	hxCanvas   = s.Hex("#212224")
-	hxPanelBG  = s.Hex("#28292b")
-	hxCardBG   = s.Hex("#353639")
-	hxCard2BG  = s.Hex("#434448")
-	hxRowAlt   = s.Hex("#2a2b2e")
-	hxRowHov   = s.Hex("#3e3f44")
-	hxBorder   = s.Hex("#3d3e42")
-	hxBorderL  = s.Hex("#525358")
-	hxText     = s.Hex("#f4f4f6")
-	hxTextDim  = s.Hex("#c9cacf")
-	hxTextFnt  = s.Hex("#909299")
-	hxPurple   = s.Hex("#9b6bff")
-	hxIndigo   = s.Hex("#4653f0")
-	hxBarMuted = s.Hex("#67686d")
-	hxGreen    = s.Hex("#2ad18e")
-	hxLime     = s.Hex("#a3e635")
-	hxOrange   = s.Hex("#f5b841")
-	hxRed      = s.Hex("#f05a5a")
-	hxCyan     = s.Hex("#1ecbff")
-	hxTrack    = s.Hex("#4b4c52")
-	hxOnGreen  = s.Hex("#0b1a14")
+	hxRailBG   = hxThemes[0].RailBG
+	hxCanvas   = hxThemes[0].Canvas
+	hxPanelBG  = hxThemes[0].PanelBG
+	hxCardBG   = hxThemes[0].CardBG
+	hxCard2BG  = hxThemes[0].Card2BG
+	hxRowAlt   = hxThemes[0].RowAlt
+	hxRowHov   = hxThemes[0].RowHov
+	hxBorder   = hxThemes[0].Border
+	hxBorderL  = hxThemes[0].BorderL
+	hxText     = hxThemes[0].Text
+	hxTextDim  = hxThemes[0].TextDim
+	hxTextFnt  = hxThemes[0].TextFnt
+	hxPurple   = hxThemes[0].Purple
+	hxIndigo   = hxThemes[0].Indigo
+	hxBarMuted = hxThemes[0].BarMuted
+	hxGreen    = hxThemes[0].Green
+	hxLime     = hxThemes[0].Lime
+	hxOrange   = hxThemes[0].Orange
+	hxRed      = hxThemes[0].Red
+	hxCyan     = hxThemes[0].Cyan
+	hxTrack    = hxThemes[0].Track
+	hxOnGreen  = hxThemes[0].OnGreen
 )
 
 type hmaxemaState struct {
@@ -58,6 +139,8 @@ type hmaxemaState struct {
 	detRev      int // selected ticker or detail payload changed
 	statusRev   int // status text or activity log changed
 	picksRev    int // top picks open state or rows changed
+	themeRev    int // active color theme changed
+	theme       string
 	market      string
 	universe    string
 	strategy    string
@@ -127,6 +210,7 @@ func (a *application) hxState() *hmaxemaState {
 	if a.hx == nil {
 		a.hx = &hmaxemaState{
 			open:        true, // launch directly into the familiar HMAxEMA Dashboard
+			theme:       "charcoal",
 			client:      hmaxema.NewClient(""),
 			market:      "IN",
 			universe:    "NIFTY 50",
@@ -226,6 +310,9 @@ func (a *application) hxLoadUIPrefs(settings map[string]any) {
 	if d, ok := settings["ui_density"].(string); ok {
 		hx.compactRows = d == "compact"
 	}
+	if th, ok := settings["ui_theme"].(string); ok && th != "" {
+		a.hxSetTheme(th)
+	}
 	if ps, ok := settings["ui_page_size"].(float64); ok {
 		hx.pageSize = int(ps)
 	}
@@ -245,6 +332,25 @@ func (a *application) hxLoadUIPrefs(settings map[string]any) {
 	if st, ok := settings["strategy"].(string); ok && st != "" {
 		hx.strategy = st
 	}
+}
+
+func (a *application) hxSetTheme(key string) {
+	hx := a.hxState()
+	applied := hxApplyTheme(key)
+	if hx.theme == applied {
+		return
+	}
+	hx.theme = applied
+	hx.themeRev++
+	hx.sideRev++
+	hx.sideValRev++
+	hx.mktRev++
+	hx.warnRev++
+	hx.dashRev++
+	hx.detRev++
+	hx.statusRev++
+	hx.picksRev++
+	hx.rev++
 }
 
 func (a *application) hxBumpSide() {
@@ -965,42 +1071,45 @@ func (a *application) hmaxemaToolbarButton(t *ui.Theme, k palette) {
 //   - When hx.selected != "" -> Stock Details with OpenBar's live 60fps GPU chart in center
 func (a *application) hmaxemaWorkspace(sk skin, chart func()) {
 	a.hxEnsureBoot()
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hxCanvas)).Children(func() {
-		a.hxRail()
-		a.hxSidebar()
-		ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Background(hxCanvas)).Children(func() {
-			a.hxTopbar()
-			viewMode := modelValue(a, func() string {
-				hx := a.hxState()
-				if hx.settingsPage {
-					return "settings"
-				}
-				if hx.selected != "" {
-					return "detail"
-				}
-				return "dash"
+	themeRev := modelValue(a, func() int { return a.hxState().themeRev })
+	ui.DynamicOn(themeRev.Get, func(_ int) {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hxCanvas)).Children(func() {
+			a.hxRail()
+			a.hxSidebar()
+			ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Background(hxCanvas)).Children(func() {
+				a.hxTopbar()
+				viewMode := modelValue(a, func() string {
+					hx := a.hxState()
+					if hx.settingsPage {
+						return "settings"
+					}
+					if hx.selected != "" {
+						return "detail"
+					}
+					return "dash"
+				})
+				ui.DynamicOn(viewMode.Get, func(mode string) {
+					switch mode {
+					case "settings":
+						a.hxSettingsPageView()
+					case "detail":
+						a.hxDetailBody(chart)
+					default:
+						a.hxDashboardBody()
+					}
+				})
+				a.hxToastHost()
+				a.hxStatusBar()
 			})
-			ui.DynamicOn(viewMode.Get, func(mode string) {
-				switch mode {
-				case "settings":
-					a.hxSettingsPageView()
-				case "detail":
-					a.hxDetailBody(chart)
-				default:
-					a.hxDashboardBody()
+			picksOpen := modelValue(a, func() bool { return a.hxState().topPicks })
+			ui.DynamicOn(picksOpen.Get, func(show bool) {
+				if show {
+					a.hxTopPicksDrawer()
 				}
 			})
-			a.hxToastHost()
-			a.hxStatusBar()
 		})
-		picksOpen := modelValue(a, func() bool { return a.hxState().topPicks })
-		ui.DynamicOn(picksOpen.Get, func(show bool) {
-			if show {
-				a.hxTopPicksDrawer()
-			}
-		})
+		a.hxDialogHost()
 	})
-	a.hxDialogHost()
 	_ = sk
 }
 

@@ -78,3 +78,24 @@ func TestHxTop3Indices(t *testing.T) {
 		t.Fatalf("unexpected top 3 indices: %+v", got)
 	}
 }
+
+func TestHxApplyThemeAndLoadPrefs(t *testing.T) {
+	defer hxApplyTheme("charcoal")
+	a := &application{}
+	a.hxLoadUIPrefs(map[string]any{"ui_theme": "aqua"})
+	if a.hxState().theme != "aqua" {
+		t.Fatalf("expected aqua theme, got %q", a.hxState().theme)
+	}
+	a.hxLoadUIPrefs(map[string]any{"ui_theme": "midnight"})
+	if a.hxState().theme != "midnight" {
+		t.Fatalf("expected midnight theme, got %q", a.hxState().theme)
+	}
+	midnightCanvas := hxCanvas
+	a.hxSetTheme("unknown-theme")
+	if a.hxState().theme != "charcoal" {
+		t.Fatalf("expected fallback to charcoal, got %q", a.hxState().theme)
+	}
+	if hxCanvas == midnightCanvas {
+		t.Fatal("expected palette canvas color to change when switching themes")
+	}
+}

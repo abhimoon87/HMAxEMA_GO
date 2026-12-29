@@ -301,6 +301,10 @@ def _sanitize_settings(saved: dict) -> dict:
                 or (key == "ui_sort_reverse" and isinstance(val, bool))
                 or (key == "ui_page_size" and isinstance(val, int) and 0 < val <= 500)
                 or (key == "ui_density" and val in ("comfort", "compact"))
+                or (
+                    key == "ui_theme"
+                    and val in ("charcoal", "obsidian", "midnight", "forest", "aqua")
+                )
                 or (key == "ui_hidden_cols" and isinstance(val, str))
                 or (
                     key == "ui_rating_filter"
