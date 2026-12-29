@@ -1,0 +1,31 @@
+# Python virtual environment & caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+
+# Local scanner database, caches & runtime state (scanner.db exceeds GitHub's 100 MB limit)
+scanner/scanner.db
+scanner/scanner.db-wal
+scanner/scanner.db-shm
+scanner/.cache/
+scanner/api/.cache/
+scanner/last_results.json
+scanner/api_config.json
+.env
+.env.*
+
+# Generated reports
+Reports/
+
+# Compiled binaries & temp files (Windows binary is attached to GitHub Releases)
+openbar/work/hmaxema-openbar.exe
+openbar/work/*.exe
+*.tmp
+*.bak
+
+# OS noise
+.DS_Store
+Thumbs.db
