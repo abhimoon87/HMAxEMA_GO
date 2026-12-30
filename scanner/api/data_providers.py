@@ -63,14 +63,15 @@ def _get_api_key(key_name: str) -> str:
         except OSError:
             mtime = 0.0
         if mtime != _API_KEYS_MTIME:
-            _API_KEYS_MTIME = mtime
             try:
                 if _config_file.exists():
                     with open(_config_file) as f:
                         _API_KEYS = json.load(f)
                 else:
                     _API_KEYS = {}
+                _API_KEYS_MTIME = mtime
             except Exception:
+                _API_KEYS = {}
                 logger.info("API key config parse failed", exc_info=True)
         file_key = _API_KEYS.get(key_name)
     return os.environ.get(key_name) or file_key or ""

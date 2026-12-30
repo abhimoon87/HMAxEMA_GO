@@ -177,8 +177,9 @@ def handle_results(
 def handle_start_scan(
     body: dict[str, Any], state: BridgeState
 ) -> tuple[int, dict[str, Any]]:
-    from scanner.backend.scanner_engine import ScannerEngine
+    from scanner.api.openbar_client import is_loopback_url
     from scanner.backend.settings_store import (
+        _sanitize_settings,
         load_settings,
         save_results,
         save_settings,
@@ -190,7 +191,10 @@ def handle_start_scan(
             return 409, {"error": "A scan is already running"}
         settings = load_settings()
         if isinstance(body.get("settings"), dict):
-            settings.update(body["settings"])
+            raw_ov = body["settings"]
+            if "openbar_url" in raw_ov and not is_loopback_url(str(raw_ov["openbar_url"])):
+                return 400, {"error": "openbar_url must be a local loopback http:// address"}
+            settings.update(_sanitize_settings(raw_ov))
         market = normalize_market(body.get("market") or settings.get("market", "IN"))
         set_market(market)
         settings["market"] = market
@@ -204,6 +208,8 @@ def handle_start_scan(
         settings["timeframe"] = timeframe
         settings["trend_filter"] = trend_filter
         save_settings(settings)
+
+        from scanner.backend.scanner_engine import ScannerEngine
 
         engine = ScannerEngine()
         state.running = True
@@ -268,7 +274,12 @@ def handle_start_scan(
                     state.log(f"Scan complete: {len(state.rows)} stocks")
                 rows_to_save = list(state.rows)
             if not res.cancelled and not res.error:
-                save_results(rows_to_save)
+                try:
+                    save_results(rows_to_save)
+                except Exception as save_ex:  # noqa: BLE001 - keep live results if save fails
+                    with state.lock:
+                        state.message = f"Done ({len(rows_to_save)} stocks, save failed: {save_ex})"
+                    state.log(f"Result save failed: {save_ex}")
         except Exception as ex:  # noqa: BLE001 - worker records failure in status
             with state.lock:
                 state.error = str(ex)

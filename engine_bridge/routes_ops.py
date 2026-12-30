@@ -83,26 +83,42 @@ def handle_watchlist_import(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     return 200, {"tickers": tickers, "count": len(tickers)}
 
 
-def handle_export_html(
+def _export_rows(
     body: dict[str, Any], state: BridgeState
-) -> tuple[int, dict[str, Any]]:
-    from scanner.backend.report import generate_html_report, save_report
-    from scanner.backend.settings_store import load_results, load_settings
-    from scanner.shared.constants import REPORTS_DIR, score_of
-    from scanner.shared.market import profile
+) -> tuple[list[dict[str, Any]], str]:
+    from scanner.backend.settings_store import load_results
 
     with state.lock:
         rows = list(state.rows)
         mkt = str(body.get("market") or "").strip() or state.active_market
     if not rows:
         rows = load_results(market=mkt) or []
+    return rows, mkt
+
+
+def handle_export_html(
+    body: dict[str, Any], state: BridgeState
+) -> tuple[int, dict[str, Any]]:
+    from scanner.backend.report import generate_html_report, save_report
+    from scanner.backend.settings_store import load_settings
+    from scanner.shared.constants import REPORTS_DIR, score_of
+    from scanner.shared.market import profile
+
+    rows, mkt = _export_rows(body, state)
     if not rows:
         return 400, {"error": "No scan results to export"}
     settings = load_settings()
-    threshold = float(body.get("threshold") if body.get("threshold") is not None else settings.get("min_score", 50))
+    try:
+        threshold = float(
+            body.get("threshold")
+            if body.get("threshold") is not None
+            else settings.get("min_score", 50)
+        )
+    except (TypeError, ValueError):
+        return 400, {"error": "threshold must be a number"}
     tf_raw = str(body.get("timeframe") or settings.get("timeframe", "D"))
     tf_label = {"D": "Daily", "W": "Weekly", "M": "Monthly"}.get(tf_raw, "Daily")
-    universe = str(body.get("universe") or profile().default_universe)
+    universe = str(body.get("universe") or profile(mkt).default_universe)
     extra_filters = body.get("filters") if isinstance(body.get("filters"), dict) else {}
     filters = {
         **extra_filters,
@@ -135,14 +151,9 @@ def handle_export_csv(
     body: dict[str, Any], state: BridgeState
 ) -> tuple[int, dict[str, Any]]:
     from scanner.backend.report import prune_old
-    from scanner.backend.settings_store import load_results
     from scanner.shared.constants import REPORTS_DIR
 
-    with state.lock:
-        rows = list(state.rows)
-        mkt = str(body.get("market") or "").strip() or state.active_market
-    if not rows:
-        rows = load_results(market=mkt) or []
+    rows, _mkt = _export_rows(body, state)
     if not rows:
         return 400, {"error": "No scan results to export"}
     os.makedirs(REPORTS_DIR, exist_ok=True)
@@ -262,6 +273,10 @@ def handle_start_backtest(
             )
             ok = proc.returncode == 0
             msg = "Backtest finished" if ok else f"Backtest exited {proc.returncode}"
+            if not ok and proc.stderr:
+                tail = [ln.strip() for ln in proc.stderr.splitlines() if ln.strip()]
+                if tail:
+                    msg = f"{msg}: {tail[-1][:240]}"
             with state.lock:
                 state.backtest_status = {
                     "running": False,

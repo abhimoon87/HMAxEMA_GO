@@ -975,6 +975,7 @@ func (a *application) hxExport(kind string) {
 			filters["fii_dii"] = hx.fiiOnly
 		}
 		htmlReq = hmaxema.ExportHTMLRequest{
+			Market:      hx.market,
 			Universe:    hx.universe,
 			Timeframe:   hx.timeframe,
 			Threshold:   hx.minScore,
@@ -988,7 +989,7 @@ func (a *application) hxExport(kind string) {
 		var res hmaxema.ExportResponse
 		var err error
 		if kind == "csv" {
-			res, err = hx.client.ExportCSV(ctx)
+			res, err = hx.client.ExportCSV(ctx, hx.market)
 		} else {
 			res, err = hx.client.ExportHTML(ctx, htmlReq)
 		}

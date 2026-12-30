@@ -209,6 +209,50 @@ def test_results_caches_rows_for_detail_lookup(bridge, monkeypatch):
     assert any("$306.39" in r for r in hdet["reasons"])
 
 
+def test_audit_regressions(bridge, monkeypatch, tmp_path):
+    import scanner.backend.settings_store as ss
+    from scanner.shared import db
+    from scanner.shared.detail_specs import ma_chip
+    from scanner.shared.market import get_market, set_market
+
+    port, state = bridge
+    orig_market = get_market()
+    db.set_db_path(str(tmp_path / "test_audit.db"))
+    monkeypatch.setattr(ss, "RESULTS_FILE", str(tmp_path / "last_results.json"))
+    try:
+        # 1. ma_chip handles explicit None crossover bar counts without TypeError.
+        txt, _role = ma_chip({"ma_bullish": True, "ma_crossed_above": True, "crossover_bars_ago": None})
+        assert "Bull" in txt
+        btxt, _brole = ma_chip({"ma_bullish": False, "ma_crossed_below": True, "bear_crossover_bars_ago": None})
+        assert "Bear" in btxt
+
+        # 2. /api/scan rejects non-loopback openbar_url inside nested settings.
+        code, bad_scan = _req(
+            port, "POST", "/api/scan", {"settings": {"openbar_url": "https://evil.example"}}
+        )
+        assert code == 400
+        assert "loopback" in bad_scan["error"]
+
+        # 3. /api/export/html returns 400 (not 500) on invalid threshold.
+        state.rows = [{"ticker": "HII", "total": 70.0, "combined_rating": "EXCELLENT"}]
+        code, bad_exp = _req(port, "POST", "/api/export/html", {"threshold": "not-a-number"})
+        assert code == 400
+        assert "threshold" in bad_exp["error"]
+
+        # 4. save_results keeps separate history caps per market (isolated temp DB).
+        monkeypatch.setattr(ss, "SCAN_HISTORY_LIMIT", 2)
+        set_market("IN")
+        ss.save_results([{"ticker": "INFY", "total": 60}])
+        set_market("US")
+        ss.save_results([{"ticker": "AAPL", "total": 70}])
+        ss.save_results([{"ticker": "MSFT", "total": 75}])
+        assert len(ss.list_scans(market="IN")) == 1
+        assert len(ss.list_scans(market="US")) == 2
+    finally:
+        set_market(orig_market)
+        db.set_db_path(None)
+
+
 def test_scan_lifecycle_double_start_guard_and_cancel(bridge, monkeypatch):
     port, _state = bridge
     gate = threading.Event()

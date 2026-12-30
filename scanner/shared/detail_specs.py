@@ -37,13 +37,13 @@ def ma_chip(r: dict) -> tuple[str, str]:
     text, role = ("^ Bull", "lime") if bull else ("v Bear", "red")
     if not bull and r.get("ma_crossed_below"):
         b_ago = r.get("bear_crossover_bars_ago", -1)
-        if b_ago >= 0:
+        if b_ago is not None and b_ago >= 0:
             cnt = r.get("bear_crossover_count") or 0
             age = f"X{b_ago}({cnt})" if cnt > 1 else f"X{b_ago}"
             text = f"{text} · {age}"
     elif r.get("ma_crossed_above"):
         ago = r.get("crossover_bars_ago", -1)
-        if ago >= 0:  # guards the impossible -1 a partial row can carry
+        if ago is not None and ago >= 0:  # guards None or -1 a partial row can carry
             cnt = r.get("crossover_count") or 0
             age = f"X{ago}({cnt})" if cnt > 1 else f"X{ago}"
             text = f"{text} · {age}"

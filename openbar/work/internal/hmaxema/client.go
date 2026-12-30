@@ -26,8 +26,9 @@ type Client struct {
 	HTTP     *http.Client
 	SlowHTTP *http.Client
 
-	mu      sync.Mutex
-	sidecar *exec.Cmd
+	mu        sync.Mutex
+	sidecarMu sync.Mutex
+	sidecar   *exec.Cmd
 }
 
 func NewClient(baseURL string) *Client {
@@ -458,13 +459,18 @@ func (c *Client) Detail(ctx context.Context, ticker string) (DetailResponse, err
 	return out, err
 }
 
-func (c *Client) ExportCSV(ctx context.Context) (ExportResponse, error) {
+func (c *Client) ExportCSV(ctx context.Context, market ...string) (ExportResponse, error) {
+	body := map[string]any{}
+	if len(market) > 0 && strings.TrimSpace(market[0]) != "" {
+		body["market"] = strings.TrimSpace(market[0])
+	}
 	var out ExportResponse
-	err := c.doJSON(ctx, http.MethodPost, "/api/export/csv", map[string]any{}, &out)
+	err := c.doJSON(ctx, http.MethodPost, "/api/export/csv", body, &out)
 	return out, err
 }
 
 type ExportHTMLRequest struct {
+	Market      string         `json:"market,omitempty"`
 	Universe    string         `json:"universe"`
 	Timeframe   string         `json:"timeframe,omitempty"`
 	Threshold   float64        `json:"threshold"`
@@ -678,6 +684,8 @@ func findPython(rootDir string) string {
 
 // EnsureSidecar starts engine_bridge/local_server.py if /health is down.
 func (c *Client) EnsureSidecar(ctx context.Context, rootDir string) error {
+	c.sidecarMu.Lock()
+	defer c.sidecarMu.Unlock()
 	hCtx, cancel := context.WithTimeout(ctx, 700*time.Millisecond)
 	_, err := c.Health(hCtx)
 	cancel()
@@ -695,6 +703,9 @@ func (c *Client) EnsureSidecar(ctx context.Context, rootDir string) error {
 	py := findPython(rootDir)
 	cmd := exec.Command(py, srv)
 	cmd.Dir = rootDir
+	if u, parseErr := url.Parse(c.BaseURL); parseErr == nil && u.Port() != "" {
+		cmd.Env = append(os.Environ(), "HMAXEMA_BRIDGE_PORT="+u.Port())
+	}
 	hideSidecarWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("failed to start engine bridge: %w", err)

@@ -511,9 +511,10 @@ def save_results(rows: list[dict]):
                 ],
             )
             conn.execute(
-                "DELETE FROM scans WHERE id NOT IN"
-                " (SELECT id FROM scans ORDER BY id DESC LIMIT ?)",
-                (SCAN_HISTORY_LIMIT,),
+                "DELETE FROM scans WHERE COALESCE(market, 'IN') = ? AND id NOT IN"
+                " (SELECT id FROM scans WHERE COALESCE(market, 'IN') = ?"
+                "  ORDER BY id DESC LIMIT ?)",
+                (market, market, SCAN_HISTORY_LIMIT),
             )
         # compat export: humans + git still read the flat JSON file
         dir_name = os.path.dirname(RESULTS_FILE) or "."
