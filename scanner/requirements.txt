@@ -2,16 +2,16 @@
 # NOTE: flet is pinned to the latest stable — the GUI is
 # built and tested against this version's control API (page.open/close and
 # page.snack_bar were removed in 1.0 in favor of show_dialog/pop_dialog).
-flet==1.1.4
+flet==1.2.2
 # Desktop client ships separately and requires the exact flet version.
-flet-desktop==1.1.4
+flet-desktop==1.2.2
 pandas>=3.1.2
-# numpy 2.5.x requires Python >= 3.12; the project still supports 3.11
+# numpy 2.5+ requires Python >= 3.12; the project still supports 3.11
 # (see README/CI), so pin the last 3.11-compatible floor.
-numpy>=2.5.5; python_version >= "3.12"
+numpy>=2.6.0; python_version >= "3.12"
 numpy>=2.4.6; python_version < "3.12"
-pyarrow>=26.0.1
-yfinance>=1.8.0
+pyarrow>=27.0.0
+yfinance>=1.9.0
 
 # Data providers (free, no auth needed)
 jugaad-data>=0.37.4
@@ -22,4 +22,4 @@ requests>=2.34.2
 
 # Browser-TLS fingerprinting — the official BSE symbol master (Akamai WAF)
 # rejects plain-requests fingerprints; curl_cffi's Chrome impersonation passes
-curl_cffi>=0.17.1
+curl_cffi>=0.18.0
