@@ -37,10 +37,13 @@ type chartWindow struct {
 	onCharts     bool    // the pointer is over the charts, no dialog on top of them
 	chartContext *ui.Context
 	legendLayout *ui.Signal[int]
+	menu         *menuKeys // the popover showing, nil for none
 
 	// link has the window follow the main one's market, and it this one's.
 	link bool
-	// away keeps set.Layout, set.Sync and the splits, which are the
+	// kept is the saved layout shown as autosave last wrote or took it.
+	kept workspace
+	// away keeps set.Layout, set.Sync, set.Workspace and the splits, which are the
 	// embedded window's, while another is; and the name and the watchlist of
 	// the tab the window was, for when it is one again.
 	away tabSettings
@@ -93,10 +96,10 @@ func (a *application) enter(w *chartWindow) {
 		return
 	}
 	old := a.chartWindow
-	old.away.Layout, old.away.Sync = a.set.Layout, a.set.Sync
+	old.away.Layout, old.away.Sync, old.away.Workspace = a.set.Layout, a.set.Sync, a.set.Workspace
 	old.away.Splits = a.set.Splits[a.layoutID()]
 	a.chartWindow = w
-	a.set.Layout, a.set.Sync = w.away.Layout, w.away.Sync
+	a.set.Layout, a.set.Sync, a.set.Workspace = w.away.Layout, w.away.Sync, w.away.Workspace
 	if id := a.layoutID(); id != "s" { // one chart has nothing to split
 		a.setSplitsOf(id, w.away.Splits)
 	}
@@ -191,14 +194,14 @@ func (a *application) newWindowKey() string {
 func windowFrom(ws windowSettings, cells []*cell) *chartWindow {
 	return &chartWindow{key: ws.Key, link: ws.Link, cells: cells, maxed: -1,
 		active: min(max(ws.Active, 0), len(cells)-1),
-		away:   tabSettings{Layout: ws.Layout, Sync: ws.Sync, Splits: ws.Splits, Name: ws.Name, Deck: ws.Deck}}
+		away:   tabSettings{Layout: ws.Layout, Sync: ws.Sync, Splits: ws.Splits, Name: ws.Name, Deck: ws.Deck, Workspace: ws.Workspace}}
 }
 
 // savedWindow is what the settings keep of w.
 func (a *application) savedWindow(w *chartWindow) (ws windowSettings) {
 	a.in(w, func() {
 		ws = windowSettings{Key: w.key, Link: w.link, tabSettings: tabSettings{Layout: a.set.Layout,
-			Active: a.active, Sync: a.set.Sync, Splits: slices.Clone(a.set.Splits[a.layoutID()]), Name: w.away.Name, Deck: w.away.Deck}}
+			Active: a.active, Sync: a.set.Sync, Splits: slices.Clone(a.set.Splits[a.layoutID()]), Name: w.away.Name, Deck: w.away.Deck, Workspace: a.set.Workspace}}
 		for _, c := range a.cells {
 			ws.Charts = append(ws.Charts, c.saved())
 		}
@@ -228,6 +231,7 @@ func (a *application) openTabInWindow(i int) {
 	ws := windowSettings{Key: a.newWindowKey(), tabSettings: ts}
 	var w *chartWindow
 	if len(a.tabs) == 1 {
+		ws.Workspace = "" // the tab stays the saved layout
 		var cells []*cell
 		for _, cs := range ts.Charts {
 			cells = append(cells, newCell(cloneChart(cs), a.set.Chart))

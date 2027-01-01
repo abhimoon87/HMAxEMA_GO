@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	mygostyle "github.com/egoist/mygo/style"
@@ -95,15 +96,20 @@ func (a *application) addIndicator(k *indKind) {
 	a.save()
 }
 
-func (a *application) deleteIndicator(id int64) {
-	a.indicators = slices.DeleteFunc(slices.Clone(a.indicators), func(ind indicator) bool { return ind.ID == id })
-	delete(a.series, id)
-	delete(a.paneViews, id)
-	if a.indEdit == id {
-		a.indDialog, a.indEditing, a.indEdit, a.indTab = false, false, 0, 0
-	}
-	if a.stratID == id {
-		a.stratID = 0
+func (a *application) deleteIndicator(ids ...int64) {
+	a.indicators = slices.DeleteFunc(slices.Clone(a.indicators), func(ind indicator) bool { return slices.Contains(ids, ind.ID) })
+	for _, id := range ids {
+		delete(a.series, id)
+		delete(a.paneViews, id)
+		if a.indEdit == id {
+			a.indDialog, a.indEditing, a.indEdit, a.indTab = false, false, 0, 0
+		}
+		if a.stratID == id {
+			a.stratID = 0
+		}
+		if a.indSel == id {
+			a.indSel = 0
+		}
 	}
 	a.save()
 }
@@ -158,9 +164,9 @@ func (a *application) legends(t *ui.Theme, k palette, index *ui.Signal[int], hei
 		cl.legendRows = cl.legendRows[:0]
 		row := func(e ui.Element) { cl.legendRows = append(cl.legendRows, e) }
 		legend.Children(func() {
-			if len(title) > 0 && !a.phone { // a phone's header names the market
+			if len(title)+len(values) > 0 && !a.phone { // a phone's header names the market
 				row(ui.Row().Style(mygostyle.AlignSelf(mygostyle.Start), mygostyle.Gap(6), mygostyle.Margin(mygostyle.Pad(0, 0, 2, 4).Logical()), mygostyle.Align(mygostyle.Center)).PassThrough(true).Children(func() {
-					if a.set.Chart.Logo {
+					if a.set.Chart.Logo && len(title) > 0 {
 						a.symIcon(a.symbol, 20).PassThrough(true)
 					}
 					ui.Spans(func() (title []ui.Span) {
@@ -168,6 +174,8 @@ func (a *application) legends(t *ui.Theme, k palette, index *ui.Signal[int], hei
 						a.on(cl, func() { title, _ = a.legendSpans(k, cl.hoveredBar.Peek()) })
 						return
 					}).Style(mygostyle.SingleLine(true), mygostyle.NoShrink(true)).PassThrough(true)
+					label, icon := a.barsEye()
+					a.legendRowButton(t, k, "bars-eye", label, icon).OnClick(func() { a.on(cl, a.toggleBars) })
 				}))
 			}
 			if len(values) > 0 {
@@ -210,6 +218,20 @@ func (a *application) legends(t *ui.Theme, k palette, index *ui.Signal[int], hei
 	if len(panes) > 1 {
 		a.paneDrops(k, panes, dragging)
 	}
+}
+
+// barsEye is what the button hiding the chart's bars, or showing them again,
+// says and shows: in the legend and in the object tree.
+func (a *application) barsEye() (string, *ui.SVG) {
+	if a.barsHidden {
+		return "显示K线", eyeOffIcon
+	}
+	return "隐藏K线", eyeIcon
+}
+
+func (a *application) toggleBars() {
+	a.barsHidden = !a.barsHidden
+	a.save()
 }
 
 // paneDrag is an indicator's pane dragged by its legend row, to go above
@@ -329,6 +351,31 @@ func (a *application) legendRow(t *ui.Theme, k palette, ind *indicator, kind *in
 		}))
 	}
 	hovered := a.legendHeld(k, row, fmt.Sprintf("ind-%d", id), ind.Hidden)
+	if len(kind.times) > 0 {
+		sel := func() {
+			a.on(owner, func() {
+				a.indSel, a.sel = id, 0
+				a.repaintData()
+				a.publishUI()
+			})
+		}
+		if a.mobile { // the tap that brings its buttons out
+			ui.WatchFunc(hovered.Get, func(open, _ bool) {
+				if open {
+					sel()
+				}
+			}, nil)
+		} else {
+			row.OnClick(sel)
+		}
+		tip := lang.T("点击后可在图上拖动时间")
+		if drag {
+			tip += " · " + lang.T("拖动可上下调整副图顺序")
+		} else {
+			row.Style(mygostyle.Cursor(mygostyle.CursorPointer))
+		}
+		row.Tooltip(tip)
+	}
 	button := func(key, label string, icon *ui.SVG) ui.Element {
 		return a.legendRowButton(t, k, key, label, icon)
 	}
@@ -708,6 +755,64 @@ func (a *application) setPopup(open *bool, value bool) {
 	}
 }
 
+// menuKeys are the rows of the popover showing, which ↑ and ↓ go through.
+type menuKeys struct{ rows []ui.Element }
+
+// row makes el a row of the menu: it takes the focus, and Enter then clicks it.
+func (m *menuKeys) row(el ui.Element) ui.Element {
+	m.rows = append(m.rows, el.Focusable())
+	return el
+}
+
+// step moves the focus by rows, around from the last to the first.
+func (m *menuKeys) step(by int) {
+	m.rows = slices.DeleteFunc(m.rows, func(el ui.Element) bool { return !el.Valid() }) // made anew since
+	n := len(m.rows)
+	if n == 0 {
+		return
+	}
+	slices.SortStableFunc(m.rows, func(x, y ui.Element) int { // as they show: some come later
+		p, q := x.Bounds(), y.Bounds()
+		return cmp.Or(cmp.Compare(p.Y, q.Y), cmp.Compare(p.X, q.X))
+	})
+	at := slices.IndexFunc(m.rows, ui.Element.FocusWithin)
+	if at < 0 && by < 0 {
+		at = 0
+	}
+	m.rows[(at+by+n)%n].Focus(ui.FocusOptions{FocusVisible: true})
+}
+
+// popover is ui.Popover with the keyboard: ui.Popover leaves the focus and the
+// window's keys as they were, so that ↓ in a menu would step the watchlist.
+// The panel takes the focus, back where it was as it closes, ↑ and ↓ go through
+// m's rows, and the watchlist's keys wait (navShortcuts).
+func (a *application) popover(anchor ui.Element, open *ui.Signal[bool], fn func(panel ui.Element, m *menuKeys), place ...ui.Placement) {
+	w := a.readerWindow()
+	ui.Popover(anchor, open, func(panel ui.Element) {
+		m := &menuKeys{}
+		if w != nil {
+			w.menu = m
+			ui.OnCleanup(func() {
+				if w.menu == m {
+					w.menu = nil
+				}
+			})
+		}
+		panel.TabStop(false).FocusRing(false).AutoFocus().OnKey(func(ev ui.KeyEvent) bool {
+			switch {
+			case ev.Mods == 0 && ev.Key == ui.KeyDown:
+				m.step(1)
+			case ev.Mods == 0 && ev.Key == ui.KeyUp:
+				m.step(-1)
+			default:
+				return false
+			}
+			return true
+		})
+		fn(panel, m)
+	}, place...)
+}
+
 func dialogBase(open *bool, fn func(backdrop, panel ui.Element), dismiss ...func()) {
 	signal := ui.NewSignal(*open)
 	ui.Watch(signal.Get, func(v, was bool) {
@@ -743,9 +848,9 @@ func clampTo(v, lo, hi float32) float32 {
 }
 
 // dialogHeader is a dialog's title and its close button, named closeLabel,
-// both in Chinese and said in the language shown. Dragging it moves the
-// dialogBase it is in.
-func dialogHeader(t *ui.Theme, k palette, title, closeLabel string, close func()) {
+// both in Chinese and said in the language shown, with the dialog's own tools
+// before the button. Dragging it moves the dialogBase it is in.
+func dialogHeader(t *ui.Theme, k palette, title, closeLabel string, close func(), tools ...func()) {
 	h := ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(56), mygostyle.NoShrink(true), mygostyle.Padding(mygostyle.Pad(0, 14, 0, 24).Logical()), mygostyle.Align(mygostyle.Center))
 	if p := movingPanel; p != nil {
 		h.Style(mygostyle.Cursor(mygostyle.CursorMove))
@@ -758,6 +863,9 @@ func dialogHeader(t *ui.Theme, k palette, title, closeLabel string, close func()
 	}
 	h.Children(func() {
 		ui.Text(lang.T(title)).Style(mygostyle.FontSize(18), mygostyle.FontWeight(600), mygostyle.Grow(1))
+		for _, tool := range tools {
+			tool()
+		}
 		x := ui.ButtonBase().Key(closeLabel).Style(mygostyle.Width(30), mygostyle.Height(30), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Radius(6), mygostyle.Cursor(mygostyle.CursorPointer)).Label(lang.T(closeLabel))
 		x.Style(mygostyle.Hover(mygostyle.Background(k.hover)))
 		x.Children(func() {
@@ -813,7 +921,7 @@ var indPageIcons = map[string]*ui.SVG{
 	"订单流":       svg("<path d='M2.5 4h7M2.5 7h10M2.5 10h5.5M2.5 13h11'/>"),
 }
 
-// indPageOf is the page the dialog opens on: the starred kinds when there
+// indPageOf is the page the dialog first opens on: the starred kinds when there
 // are some, else every kind.
 func (a *application) indPageOf() string {
 	if len(a.set.FavKinds) > 0 {
@@ -885,7 +993,7 @@ const (
 func (a *application) indicatorsDialog(t *ui.Theme, k palette) {
 	c := ui.Current()
 	if !a.indList {
-		a.indSeen, a.indIdx, a.indReveal, a.indPage = "", 0, false, ""
+		a.indSeen, a.indIdx, a.indReveal = "", 0, false // indPage stays, for the next time
 		return
 	}
 	if a.indPage == "" {
@@ -1439,9 +1547,9 @@ func (a *application) indicatorDialog(t *ui.Theme, k palette) {
 func (a *application) indicatorInputsPage(t *ui.Theme, kind *indKind, ind *indicator, id string) {
 	group := "\x00" // the one headed last, none yet
 	hasParams := false
-	for _, line := range paramLines(kind.params) {
+	for _, line := range kind.paramLines() {
 		hasParams = true
-		if g := kind.params[line[0]].group; g != group {
+		if g := kind.param(line[0]).group; g != group {
 			section(t, cmp.Or(g, "参数"))
 			group = g
 		}
@@ -1937,17 +2045,18 @@ var tipIcon = svg("<circle cx='8' cy='8' r='6.2'/><path d='M8 4.6v4.2'/><circle 
 
 // paramRow sets parameter j of ind as its kind has it: a number, a check
 // box, a choice or a color.
-// paramLines are the places of params as the settings lay them out: a line
-// each, or those of one inline in a group on one, as TradingView's; the
+// paramLines are the places of k's inputs as the settings lay them out: a
+// line each, or those of one inline in a group on one, as TradingView's; the
 // text inputs not set left out.
-func paramLines(params []paramDef) [][]int {
+func (k *indKind) paramLines() [][]int {
 	var lines [][]int
-	for j, pd := range params {
+	for _, j := range k.order() {
+		pd := k.param(j)
 		if pd.kind == paramFixed {
 			continue
 		}
 		if n := len(lines); n > 0 && pd.inline != "" {
-			if prev := params[lines[n-1][0]]; prev.inline == pd.inline && prev.group == pd.group {
+			if prev := k.param(lines[n-1][0]); prev.inline == pd.inline && prev.group == pd.group {
 				lines[n-1] = append(lines[n-1], j)
 				continue
 			}
@@ -1960,7 +2069,7 @@ func paramLines(params []paramDef) [][]int {
 // paramRow is a line of the settings' inputs: the first one's name, then
 // the controls, each but the first after its own name.
 func (a *application) paramRow(kind *indKind, ind *indicator, id string, line []int) {
-	first := kind.params[line[0]]
+	first := kind.param(line[0])
 	if len(line) == 1 && first.kind == paramBool {
 		ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinHeight(40), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 			a.paramControl(kind, ind, id, line[0], true)
@@ -1987,11 +2096,11 @@ func (a *application) paramRow(kind *indKind, ind *indicator, id string, line []
 		ui.Row().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Wrap(true), mygostyle.GapX(12), mygostyle.GapY(6), mygostyle.Padding(6, 0), mygostyle.Align(mygostyle.Center)).Children(func() {
 			for n, j := range line {
 				ui.Row().Style(mygostyle.NoShrink(true), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
-					if pd := kind.params[j]; n > 0 && pd.name != "" && pd.kind != paramBool {
+					if pd := kind.param(j); n > 0 && pd.name != "" && pd.kind != paramBool {
 						ui.Text(lang.T(pd.name)).Style(mygostyle.FontSize(13), mygostyle.NoShrink(true), mygostyle.SingleLine(true))
 					}
 					a.paramControl(kind, ind, id, j, false)
-					paramTip(kind.params[j])
+					paramTip(kind.param(j))
 				})
 			}
 		})
@@ -2012,7 +2121,7 @@ func paramTip(pd paramDef) {
 
 // paramControl is input j's control, full width when alone on its line.
 func (a *application) paramControl(kind *indKind, ind *indicator, id string, j int, alone bool) {
-	pd := kind.params[j]
+	pd := kind.param(j)
 	key := "ind-param-" + id + "-" + strconv.Itoa(j)
 	name := lang.T(pd.name)
 	label := kind.short + " " + name
@@ -2041,6 +2150,8 @@ func (a *application) paramControl(kind *indKind, ind *indicator, id string, j i
 		a.well(key, func() (mygostyle.Color, hexColor) { col, _ := toColor(ind.Params[j]); return col, hexColor(col) }, func(h hexColor) {
 			ind.Params[j] = pine.Pack(h.R, h.G, h.B, h.A)
 		}).Label(label)
+	case paramTime:
+		a.timeControl(kind, ind, key, label, j-len(kind.params))
 	default:
 		if !alone {
 			narrow = 144 // the field's own width, and the − and + beside it
@@ -2048,6 +2159,59 @@ func (a *application) paramControl(kind *indKind, ind *indicator, id string, j i
 		paramsValue := ui.NewSignal(ind.Params[j])
 		ui.NumberInput(paramsValue, pd.lo, pd.hi, pd.step, ui.NumberInputOptions{KeepPrecision: !pd.whole}).OnChange(func() { ind.Params[j] = paramsValue.Peek(); a.refreshIndicator() }).Key(key).Style(mygostyle.Width(narrow), mygostyle.NoShrink(true)).Label(label)
 	}
+}
+
+// timeInUse is input.time n of the indicator id as it is worked out, in ms:
+// NaN for na, and before there are bars.
+func (a *application) timeInUse(id int64, n int) float64 {
+	ind := a.indicatorByID(id)
+	if ind == nil {
+		return nan
+	}
+	if n < len(ind.Times) && ind.Times[n] != pine.DefaultTime {
+		return ind.Times[n]
+	}
+	if vm := a.seriesFor(ind).vm; vm != nil {
+		for _, in := range vm.FixedInputs() {
+			if in.Kind != "time" {
+				continue
+			}
+			if n == 0 {
+				return in.Time
+			}
+			n--
+		}
+	}
+	return nan
+}
+
+// timeControl sets input.time n of ind: its day and its time of day in the
+// exchange's zone, which is named after them. One that is na starts at today.
+func (a *application) timeControl(kind *indKind, ind *indicator, key, label string, n int) {
+	id := ind.ID
+	env, _ := a.pineEnv()
+	at := modelValue(a, func() time.Time {
+		if ms := a.timeInUse(id, n); !math.IsNaN(ms) {
+			return time.UnixMilli(int64(ms)).In(env.Loc)
+		}
+		y, m, d := time.Now().In(env.Loc).Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, env.Loc)
+	})
+	zone := modelValue(a, func() string {
+		ms := a.timeInUse(id, n)
+		if math.IsNaN(ms) {
+			return "na"
+		}
+		return zoneLabel(env.Loc, time.UnixMilli(int64(ms)))
+	})
+	set := func() {
+		ind.setTime(kind, n, at.Peek().UnixMilli())
+		a.refreshIndicator()
+		a.publishUI()
+	}
+	ui.DateInput(at).OnChange(set).Key(key).Label(label)
+	ui.TimeInput(at).OnChange(set).Key(key + "-time").Label(lang.F("%s 时间", label))
+	ui.Text(zone).Style(mygostyle.FontSize(13), mygostyle.TextColor(mygostyle.Palette.TextMuted), mygostyle.SingleLine(true))
 }
 
 // customButtons, under the search, make a script of the user's, take one

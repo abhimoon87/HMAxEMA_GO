@@ -659,102 +659,6 @@ NIFTY_BROAD = list(
     set(NIFTY_50 + BANK_NIFTY + NIFTY_NEXT_50 + NIFTY_MIDCAP_100 + NIFTY_SMALLCAP_100)
 )
 
-# ── FACTOR SCREENS ─────────────────────────────────────────────────────────
-# ponytail: hand-curated static snapshots — every member sits inside
-# NIFTY_BROAD so the stale audit and data fetches stay valid. Upgrade path:
-# rank candidates from the price cache (6m relative / excess return vs
-# NIFTY 50) and regenerate these lists instead of editing by hand.
-HIGH_ALPHA_STOCKS = [
-    "APOLLOHOSP",
-    "ASIANPAINT",
-    "ASTRAL",
-    "BAJAJ-AUTO",
-    "BAJFINANCE",
-    "BHARTIARTL",
-    "BOSCHLTD",
-    "BRITANNIA",
-    "CROMPTON",
-    "CUMMINSIND",
-    "DIVISLAB",
-    "DIXON",
-    "DRREDDY",
-    "EICHERMOT",
-    "GODREJCP",
-    "GRINDWELL",
-    "HCLTECH",
-    "HINDUNILVR",
-    "HONAUT",
-    "ICICIBANK",
-    "INFY",
-    "ITC",
-    "KPITTECH",
-    "LALPATHLAB",
-    "LT",
-    "LUPIN",
-    "MARICO",
-    "MARUTI",
-    "METROPOLIS",
-    "MFSL",
-    "NESTLEIND",
-    "PERSISTENT",
-    "POLYCAB",
-    "PVRINOX",
-    "SCHAEFFLER",
-    "SUNPHARMA",
-    "SUPREMEIND",
-    "TATACONSUM",
-    "TITAN",
-    "TORNTPHARM",
-    "TRENT",
-    "TVSMOTOR",
-    "ULTRACEMCO",
-    "VSTIND",
-    "ZYDUSLIFE",
-]
-
-HIGH_MOMENTUM_STOCKS = [
-    "AFFLE",
-    "ANGELONE",
-    "ASTRAL",
-    "BEL",
-    "BHARTIARTL",
-    "BLUESTARCO",
-    "BOSCHLTD",
-    "BSOFT",
-    "CAMPUS",
-    "CAMS",
-    "CDSL",
-    "COALINDIA",
-    "COFORGE",
-    "CROMPTON",
-    "CUMMINSIND",
-    "DATAPATTNS",
-    "DIXON",
-    "ELECON",
-    "GRINDWELL",
-    "HAL",
-    "HINDALCO",
-    "HONAUT",
-    "IRCTC",
-    "JSL",
-    "KPITTECH",
-    "LATENTVIEW",
-    "MPHASIS",
-    "NATIONALUM",
-    "NEWGEN",
-    "NMDC",
-    "NTPC",
-    "PERSISTENT",
-    "POLYCAB",
-    "SONATSOFTW",
-    "SUPREMEIND",
-    "THERMAX",
-    "TRENT",
-    "TVSMOTOR",
-    "VSTIND",
-    "ZENSARTECH",
-]
-
 # ── US Static Universes ───────────────────────────────────────────────────
 SP_500 = [
     "A", "AAPL", "ABBV", "ABNB", "ABT", "ACGL", "ACN", "ADBE", "ADI", "ADM", "ADP", "ADSK",
@@ -831,7 +735,6 @@ _BSE_ALL_PLACEHOLDER: list = list(NIFTY_BROAD)  # ~4,500 BSE active (live → 4,
 _FULL_MARKET_PLACEHOLDER: list = list(
     NIFTY_BROAD
 )  # ~5,900 unique NSE+BSE (live → ~5,470)
-_NIFTY500_PLACEHOLDER: list = list(NIFTY_BROAD)  # 500 CNX500 (live → 500)
 
 # ── Universe Map ────────────────────────────────────────────────────────────
 _INDIA_UNIVERSES = {
@@ -844,10 +747,6 @@ _INDIA_UNIVERSES = {
     # Market Segment
     "FnO STOCKS": FNO_STOCKS,
     "CASH MARKET": CASH_MARKET,
-    # BSE Indexes
-    "BSE SENSEX": BSE_SENSEX,
-    "BSE MIDCAP": BSE_MIDCAP,
-    "BSE SMALLCAP": BSE_SMALLCAP,
     # Sector Indexes
     "NIFTY IT": NIFTY_IT,
     "NIFTY PHARMA": NIFTY_PHARMA,
@@ -856,13 +755,6 @@ _INDIA_UNIVERSES = {
     "NIFTY REALTY": NIFTY_REALTY,
     "NIFTY ENERGY": NIFTY_ENERGY,
     "NIFTY FINANCIAL": NIFTY_FINANCIAL,
-    # Factor Screens (curated subsets of NIFTY_BROAD)
-    "HIGH ALPHA STOCKS": HIGH_ALPHA_STOCKS,
-    "HIGH MOMENTUM STOCKS": HIGH_MOMENTUM_STOCKS,
-    # Combined (static broad)
-    "ALL (Combined)": NIFTY_BROAD,
-    # ── Live index lists (symbol_fetcher, 4h cache) ──────────────────────────
-    "NIFTY 500": _NIFTY500_PLACEHOLDER,
     # ── Full Market — Live (chunked fetch, 5,900 unique) ──────────────────
     "NSE ALL (Live ~2,200)": _NSE_ALL_PLACEHOLDER,
     "BSE ALL (Live ~4,500)": _BSE_ALL_PLACEHOLDER,
@@ -920,12 +812,7 @@ _UNIVERSE_ALIASES = {
     "niftyrealty": "nifty realty",
     "niftyenergy": "nifty energy",
     "niftyfinancial": "nifty financial",
-    "bsesensex": "bse sensex",
-    "bsemidcap": "bse midcap",
-    "bsesmallcap": "bse smallcap",
     "cashmarket": "cash market",
-    "highalphastocks": "high alpha stocks",
-    "highmomentumstocks": "high momentum stocks",
 }
 
 
@@ -971,20 +858,22 @@ def get_universe(name: str) -> list:
     if low == "all":
         low = "all (combined)"
 
+    if low == "all (combined)":
+        return NIFTY_BROAD
+
     if low in ("nifty 500", "cnx500"):
         try:
             from ..api.symbol_fetcher import fetch_nifty500
 
             live = fetch_nifty500()
             if live and len(live) > 300:
-                UNIVERSES["NIFTY 500"] = live
                 return live
         except Exception:
             logger.info(
                 "NIFTY 500 live fetch failed, falling back to NIFTY_BROAD",
                 exc_info=True,
             )
-        return UNIVERSES.get("NIFTY 500") or NIFTY_BROAD
+        return NIFTY_BROAD
 
     if low in ("nse all (live ~2,200)", "nse all", "nse all (live)"):
         try:

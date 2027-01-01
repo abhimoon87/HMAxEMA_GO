@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/http"
 	"slices"
 	"time"
 
@@ -29,14 +28,17 @@ var gexIcon = svg("<path d='M1.5 13.5h13'/><path d='M2 12.5C5 12.5 5.5 3 8 3s3 9
 // the last good one, kept through failures. All fields belong to the UI
 // thread; polls hand back through a.post, guarded by gen.
 type gexState struct {
-	coin      string
-	report    gexReport
-	err       string
-	loading   bool
-	gen       int
-	stop      context.CancelFunc
-	fetchFn   func(ctx context.Context, currency string) ([]market.Option, error)
-	pollEvery time.Duration // 0 uses gexPollInterval; <0 fetches once (for synchronous tests)
+	coin       string
+	report     gexReport
+	volatility volReport
+	volTab     bool
+	volExpiry  time.Time
+	err        string
+	loading    bool
+	gen        int
+	stop       context.CancelFunc
+	provider   market.OptionsProvider
+	pollEvery  time.Duration // 0 uses gexPollInterval; <0 fetches once (for synchronous tests)
 }
 
 // gexCoin is the coin of sym whose Deribit options the GEX shows: BTC or
@@ -92,35 +94,39 @@ func (a *application) syncGEX() {
 	}
 	if a.gex.report.currency != coin {
 		a.gex.report = gexReport{}
+		a.gex.volatility = volReport{}
+		a.gex.volExpiry = time.Time{}
 	}
 	a.gex.loading = true
 	gen := a.gex.gen
 	ctx, stop := context.WithCancel(context.Background())
 	a.gex.stop = stop
-	fetchFn, httpClient, every := a.gex.fetchFn, a.bin.HTTP, cmp.Or(a.gex.pollEvery, gexPollInterval)
-	a.spawn(func() { a.pollGEX(ctx, gen, coin, fetchFn, httpClient, every) })
+	provider, every := a.gexOptionsProvider(), cmp.Or(a.gex.pollEvery, gexPollInterval)
+	a.spawn(func() { a.pollGEX(ctx, gen, coin, provider, every) })
+}
+
+func (a *application) gexOptionsProvider() market.OptionsProvider {
+	if a.gex.provider != nil {
+		return a.gex.provider
+	}
+	return market.Deribit{HTTP: a.bin.HTTP}
 }
 
 func (a *application) pollGEX(ctx context.Context, gen int, coin string,
-	fetchFn func(context.Context, string) ([]market.Option, error), httpClient *http.Client, every time.Duration) {
+	provider market.OptionsProvider, every time.Duration) {
 	fetchOnce := func() {
-		var (
-			opts []market.Option
-			err  error
-		)
-		if fetchFn != nil {
-			opts, err = fetchFn(ctx, coin)
-		} else {
-			rctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			opts, err = market.DeribitOptions(rctx, httpClient, coin)
-			cancel()
-		}
+		rctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		opts, err := provider.Options(rctx, coin)
+		cancel()
 		if err == nil && len(opts) == 0 {
 			err = errors.New("Deribit: no " + coin + " options")
 		}
 		var rep gexReport
+		var vol volReport
 		if err == nil {
-			rep = buildGEX(coin, opts, time.Now())
+			now := time.Now()
+			rep = buildGEX(coin, opts, now)
+			vol = buildVolatility(opts, now)
 		}
 		if ctx.Err() != nil {
 			return
@@ -135,7 +141,7 @@ func (a *application) pollGEX(ctx context.Context, gen int, coin string,
 				a.gex.err = shorten(errText(err), 120)
 				return
 			}
-			a.gex.report, a.gex.err = rep, ""
+			a.gex.report, a.gex.volatility, a.gex.err = rep, vol, ""
 		})
 	}
 	fetchOnce()
@@ -207,11 +213,15 @@ func (a *application) gexPanel(t *ui.Theme, k palette) {
 		a.syncGEX()
 	}
 	type panelState struct {
-		sym, err string
-		at       time.Time
-		loading  bool
+		sym, err  string
+		at        time.Time
+		loading   bool
+		volTab    bool
+		volExpiry time.Time
 	}
-	state := modelValue(a, func() panelState { return panelState{a.symbol, a.gex.err, a.gex.report.at, a.gex.loading} })
+	state := modelValue(a, func() panelState {
+		return panelState{a.symbol, a.gex.err, a.gex.report.at, a.gex.loading, a.gex.volTab, a.gex.volExpiry}
+	})
 	ui.DynamicOn(state.Get, func(panelState) {
 		coin := a.gexCoin(a.symbol)
 		panel(ui.Column().Key("gex-panel"), k).Style(s.Width(gexWidth), s.Height(s.Fill), s.NoShrink(true)).
@@ -240,8 +250,13 @@ func (a *application) gexPanel(t *ui.Theme, k palette) {
 				})
 				return
 			}
-			a.gexRegime(t, k, r)
-			a.gexTable(t, k, r)
+			a.gexTabs(t, k)
+			if a.gex.volTab {
+				a.volatilityPanel(t, k)
+			} else {
+				a.gexRegime(t, k, r)
+				a.gexTable(t, k, r)
+			}
 			if a.gex.err != "" {
 				ui.Row().Key("gex-stale").Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(5, 10), s.Gap(6), s.Align(s.Center), s.Background(k.field), s.BorderColor(k.line), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 					ui.Text(gexAge(r.at, time.Now())+" · "+a.gex.err).Style(s.FontSize(10.5), s.TextColor(k.down), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
@@ -249,6 +264,9 @@ func (a *application) gexPanel(t *ui.Theme, k palette) {
 						a.refreshGEX()
 					})
 				})
+			}
+			if a.gex.volTab {
+				return
 			}
 			ui.Column().Key("gex-footer").Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(6, 10), s.BorderColor(k.line), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 				ui.Text(lang.T("假设做市商买入看涨、卖出看跌：看涨记正，看跌记负。单位：百万美元 / 价格变动 1%。")).

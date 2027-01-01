@@ -62,6 +62,13 @@ def local_openbar_version(openbar_dir: Path = OPENBAR_DIR) -> str:
     return m.group(1) if m else "v0.0.0"
 
 
+def _validate_tag(tag: str) -> str:
+    t = str(tag or "").strip()
+    if not t or not re.fullmatch(r"v?\d+\.\d+\.\d+(?:[-.\w]+)?", t):
+        raise RuntimeError(f"Unexpected tag format: {t!r}")
+    return t
+
+
 def fetch_latest_tag(timeout: float = 2.5) -> str:
     req = urllib.request.Request(
         API_LATEST,
@@ -72,10 +79,7 @@ def fetch_latest_tag(timeout: float = 2.5) -> str:
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-    tag = str(data.get("tag_name") or "").strip()
-    if not tag or not re.fullmatch(r"v?\d+\.\d+\.\d+(?:[-.\w]+)?", tag):
-        raise RuntimeError(f"Unexpected latest tag: {tag!r}")
-    return tag
+    return _validate_tag(data.get("tag_name") or "")
 
 
 def _replace_once(src: str, pattern: str, replacement: str, label: str) -> str:
@@ -86,7 +90,7 @@ def _replace_once(src: str, pattern: str, replacement: str, label: str) -> str:
 
 
 def patch_app_go(src: str) -> str:
-    if "hx" in src and "stopHMAxEMA()" in src:
+    if "*hmaxemaState" in src and "stopHMAxEMA()" in src:
         return src
     src = _replace_once(
         src,
@@ -96,7 +100,7 @@ def patch_app_go(src: str) -> str:
     )
     src = _replace_once(
         src,
-        r"^(\ta\.closeScreener\(\)\s*)$",
+        r"^(\ta\.closeScreener\(\)[ \t]*\r?\n)",
         r"\1\ta.stopHMAxEMA()\n",
         "app.go shutdown closeScreener",
     )
@@ -114,8 +118,34 @@ def _wrap_desktop_shell(src: str) -> str:
     open_brace = src.index("{", start_m.start())
     depth = 0
     end_brace = -1
-    for i in range(open_brace, len(src)):
+    i = open_brace
+    n = len(src)
+    while i < n:
         ch = src[i]
+        nxt = src[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            nl = src.find("\n", i + 2)
+            i = n if nl == -1 else nl + 1
+            continue
+        if ch == "/" and nxt == "*":
+            end = src.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+            continue
+        if ch == '"':
+            i += 1
+            while i < n:
+                if src[i] == "\\":
+                    i += 2
+                    continue
+                if src[i] == '"':
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == "`":
+            end = src.find("`", i + 1)
+            i = n if end == -1 else end + 1
+            continue
         if ch == "{":
             depth += 1
         elif ch == "}":
@@ -123,6 +153,7 @@ def _wrap_desktop_shell(src: str) -> str:
             if depth == 0:
                 end_brace = i
                 break
+        i += 1
     if end_brace == -1:
         raise RuntimeError("OpenBar hook anchor failed: unmatched brace in desktopShell")
     body = src[open_brace + 1 : end_brace]
@@ -175,13 +206,13 @@ def patch_view_go(src: str) -> str:
     )
     src = _replace_once(
         src,
-        r"^(\ta\.navShortcuts\(\)\s*)$",
+        r"^(\ta\.navShortcuts\(\)[ \t]*\r?\n)",
         r"\1\ta.hmaxemaShortcuts()\n",
         "view.go shortcuts navShortcuts",
     )
     src = _replace_once(
         src,
-        r"^(\ta\.toolsButton\(t, k\)\s*)$",
+        r"^(\ta\.toolsButton\(t, k\)[ \t]*\r?\n)",
         r"\1\tdivider(k)\n\tui.DynamicOn(modelValue(a, func() bool { return a.hxState().open }).Get, func(bool) { a.hmaxemaToolbarButton(t, k) })\n",
         "view.go toolbar toolsButton",
     )
@@ -216,13 +247,25 @@ def download_release_zip(tag: str, timeout: float = 30.0) -> bytes:
         return resp.read()
 
 
+def _safe_extract(zf: zipfile.ZipFile, dest: Path) -> None:
+    base = dest.resolve()
+    for info in zf.infolist():
+        target = (base / info.filename).resolve()
+        try:
+            target.relative_to(base)
+        except ValueError as ex:
+            raise RuntimeError(f"Unsafe zip path rejected: {info.filename!r}") from ex
+    zf.extractall(base)
+
+
 def apply_update(tag: str, dry_run: bool = False) -> None:
+    tag = _validate_tag(tag)
     print(f"Downloading OpenBar {tag}…")
     raw = download_release_zip(tag)
     with tempfile.TemporaryDirectory(prefix="openbar_upd_") as tmp:
         tmp_path = Path(tmp)
         with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-            zf.extractall(tmp_path)
+            _safe_extract(zf, tmp_path)
         roots = [p for p in tmp_path.iterdir() if p.is_dir()]
         if len(roots) != 1:
             raise RuntimeError("Unexpected archive layout in OpenBar release zip")
@@ -231,12 +274,23 @@ def apply_update(tag: str, dry_run: bool = False) -> None:
         new_app = patch_app_go((src_root / "work" / "app.go").read_text(encoding="utf-8"))
         new_view = patch_view_go((src_root / "work" / "view.go").read_text(encoding="utf-8"))
 
+        up_gomod = src_root / "work" / "go.mod"
+        loc_gomod = WORK_DIR / "go.mod"
+        if up_gomod.is_file() and loc_gomod.is_file():
+            if up_gomod.read_bytes().replace(b"\r\n", b"\n") != loc_gomod.read_bytes().replace(b"\r\n", b"\n"):
+                print("NOTE: upstream openbar/work/go.mod differs from local (kept local go.mod/go.sum).")
+
         if dry_run:
             print(f"Dry run OK: OpenBar {tag} hooks apply cleanly.")
             return
 
-        backup_app = (WORK_DIR / "app.go").read_bytes()
-        backup_view = (WORK_DIR / "view.go").read_bytes()
+        backups: dict[Path, bytes | None] = {}
+
+        def _write_tracked(dst: Path, data: bytes) -> None:
+            if dst not in backups:
+                backups[dst] = dst.read_bytes() if dst.is_file() else None
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(data)
 
         copied = 0
         for p in sorted(src_root.rglob("*")):
@@ -248,12 +302,11 @@ def apply_update(tag: str, dry_run: bool = False) -> None:
             dst = OPENBAR_DIR / rel
             data = p.read_bytes()
             if not dst.is_file() or dst.read_bytes() != data:
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                dst.write_bytes(data)
+                _write_tracked(dst, data)
                 copied += 1
 
-        (WORK_DIR / "app.go").write_text(new_app, encoding="utf-8", newline="\n")
-        (WORK_DIR / "view.go").write_text(new_view, encoding="utf-8", newline="\n")
+        _write_tracked(WORK_DIR / "app.go", new_app.replace("\r\n", "\n").encode("utf-8"))
+        _write_tracked(WORK_DIR / "view.go", new_view.replace("\r\n", "\n").encode("utf-8"))
         print(f"Updated {copied} upstream file(s) and re-applied HMAxEMA hooks.")
 
         go_bin = _find_go()
@@ -263,10 +316,13 @@ def apply_update(tag: str, dry_run: bool = False) -> None:
             check=False,
         )
         if res.returncode != 0:
-            (WORK_DIR / "app.go").write_bytes(backup_app)
-            (WORK_DIR / "view.go").write_bytes(backup_view)
+            for dst, prev in backups.items():
+                if prev is None:
+                    dst.unlink(missing_ok=True)
+                else:
+                    dst.write_bytes(prev)
             raise RuntimeError(
-                f"go build failed (exit {res.returncode}); restored app.go/view.go. "
+                f"go build failed (exit {res.returncode}); rolled back all {len(backups)} modified file(s). "
                 "Check if upstream bumped go.mod or changed an API."
             )
         print(f"OpenBar updated to {tag} and rebuilt successfully.")
@@ -281,7 +337,7 @@ def main(argv: list[str] | None = None) -> int:
 
     cur = local_openbar_version()
     try:
-        tag = args.tag.strip() or fetch_latest_tag(timeout=2.5 if args.check else 10.0)
+        tag = _validate_tag(args.tag) if args.tag.strip() else fetch_latest_tag(timeout=2.5 if args.check else 10.0)
     except (urllib.error.URLError, TimeoutError, RuntimeError, ValueError, OSError) as ex:
         if args.check:
             return 0

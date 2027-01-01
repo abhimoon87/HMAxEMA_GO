@@ -121,6 +121,60 @@ func TestCallout(t *testing.T) {
 	}
 }
 
+// A price label takes one click, says the price it points at, and says the
+// new one as it is dragged by its bubble.
+func TestDrawingPriceLabel(t *testing.T) {
+	a := savedApp(t)
+	a.set.Magnet = false
+	tt := newTester(a, false)
+	pickTextTool(t, tt, "价格标签")
+	want := a.mapper().snap(300, 260, magnet{})
+	clickPlot(tt, a, 300, 260)
+	tt.Frame()
+	ds := drawings(a)
+	if len(ds) != 1 || ds[0].Kind != "price_label" || !equalPts(ds[0].Pts, []point{want}) || a.tool != "" {
+		t.Fatalf("drew %+v, want a label at %+v", ds, want)
+	}
+	shot(t, tt, "price-label")
+	// What the bubble says: it is opaque, so the bars do not show in it.
+	said := func() (ink []bool) {
+		tt.MoveTo(testPoint(1319, 819)) // the crosshair off it
+		tt.Frame()
+		b := a.textBox[drawings(a)[0].ID]
+		x, y := win(a, 318, b.Y+4)
+		img := tt.Image()
+		for py := int(y); py < int(y)+18; py++ {
+			for px := int(x); px < int(x)+60; px++ {
+				ink = append(ink, near8(img.RGBAAt(px, py), paletteFor(false).text, 60))
+			}
+		}
+		return ink
+	}
+	before := said()
+	if !slices.Contains(before, true) {
+		t.Fatal("no price in the bubble")
+	}
+	dragPlot(tt, a, 345, 225, 0, 60)
+	tt.Frame()
+	shot(t, tt, "price-label-dragged")
+	got := drawings(a)[0].Pts[0]
+	if got.P >= want.P {
+		t.Fatalf("dragged down from %+v to %+v", want, got)
+	}
+	changed := 0
+	for i, on := range said() {
+		if on != before[i] {
+			changed++
+		}
+	}
+	if changed < 30 { // the same digits differ by a few pixels, off the pixel grid
+		t.Fatalf("the bubble still says the old price: %d pixels changed", changed)
+	}
+	if kept := loadSettings(a.file).Drawings["BTCUSDT"]; len(kept) != 1 || !equalPts(kept[0].Pts, []point{got}) {
+		t.Fatalf("kept %+v", kept)
+	}
+}
+
 // The brush draws where the pointer goes, a point every 4 DIPs or more,
 // smooth with no magnet; a tap leaves nothing. The stroke drags whole, and
 // a saved stroke of fewer than two points is dropped as it loads.
@@ -142,9 +196,10 @@ func TestBrush(t *testing.T) {
 	tt.Release(testPoint(x+240, y-float32(math.Sin(6))*60))
 	tt.Frame()
 	ds := drawings(a)
-	if len(ds) != 1 || ds[0].Kind != "brush" || len(ds[0].Pts) < 25 || a.tool != "" {
-		t.Fatalf("drew %+v, tool %q", ds, a.tool)
+	if len(ds) != 1 || ds[0].Kind != "brush" || len(ds[0].Pts) < 25 {
+		t.Fatalf("drew %+v", ds)
 	}
+	press(tt, 0, ui.KeyEscape)
 	m := a.mapper()
 	px, py := m.xy(ds[0].Pts[10])
 	if hit, _ := a.hitDrawing(m, px, py+3); hit == nil || hit.Kind != "brush" {
@@ -183,6 +238,30 @@ func TestBrush(t *testing.T) {
 	got := loadSettings(a.file).Drawings["BTCUSDT"]
 	if len(got) != 2 || got[0].ID != 2 || len(got[0].Pts) != 3 || got[1].ID != 3 || !got[1].Locked || got[1].Hidden || got[1].Width != 2 {
 		t.Fatalf("loaded %+v", got)
+	}
+}
+
+// The brush stays in hand stroke after stroke (#277), with 保持绘图模式 off,
+// till Escape puts it down or another tool is taken up; the others draw one
+// and go back to the cursor.
+func TestBrushStaysInHand(t *testing.T) {
+	a, tt := drawApp(t)
+	clickTool(t, tt, "画笔")
+	for i := range 3 {
+		dragPlot(tt, a, 250, 260+40*float32(i), 120, 20)
+		if n := len(drawings(a)); n != i+1 || a.tool != "brush" {
+			t.Fatalf("after stroke %d: %d drawings, tool %q", i+1, n, a.tool)
+		}
+	}
+	press(tt, 0, ui.KeyEscape)
+	if a.tool != "" || a.sel != 0 || len(drawings(a)) != 3 {
+		t.Fatalf("Escape left tool %q, selection %d, %d drawings", a.tool, a.sel, len(drawings(a)))
+	}
+	clickTool(t, tt, "画笔")
+	clickTool(t, tt, "水平线")
+	clickPlot(tt, a, 500, 200)
+	if ds := drawings(a); len(ds) != 4 || ds[3].Kind != "hline" || a.tool != "" {
+		t.Fatalf("a line after the brush: %+v, tool %q", ds, a.tool)
 	}
 }
 
@@ -666,7 +745,7 @@ func TestWave4TopBarFits(t *testing.T) {
 func TestToolColumnFits(t *testing.T) {
 	a := testApp()
 	tt := newTester(a, false)
-	for _, label := range []string{"光标", "趋势线", "画笔", "斐波那契回撤", "多头盈亏比", "文字", "测量", "常用工具栏", "磁吸", "保持绘图模式", "锁定全部画线", "隐藏画线", "对象树", "删除全部画线"} {
+	for _, label := range []string{"光标", "趋势线", "画笔", "斐波那契回撤", "多头盈亏比", "文字", "测量", "常用工具栏", "磁吸", "保持绘图模式", "锁定全部画线", "隐藏画线", "对象树", "删除画线或指标"} {
 		if r, ok := tt.Find(label); !ok || r.H < toolBtn || r.Y+r.H > 820 || r.X > toolsW { // a box clipped by the column is short
 			t.Errorf("%s at %+v", label, r)
 		}

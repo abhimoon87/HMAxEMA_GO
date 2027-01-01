@@ -148,6 +148,11 @@ func syncKey(parts ...string) string {
 
 const orderKey, scriptPrefix, tabPrefix = "order/", "script/", "tab/"
 
+// intervalPrefix is the items' of the bar sizes of a tab's charts, as the
+// machine that changed one last has them. They are apart from the tab's, for
+// a machine to open a chart new to it on: those it has keep their own.
+const intervalPrefix = "interval/"
+
 // pickHere and pickTheirs are the setups joinSync lets the user choose from.
 const pickHere, pickTheirs = "here", "theirs"
 
@@ -160,20 +165,29 @@ type shownChart struct {
 }
 
 // tabItem is t as its item has it: its name and the charts its layout shows,
-// without their zoom, which fits this machine's screen, or the watchlist
-// beside them, which each machine picks.
+// without their bar size, zoom or right margin, which stay each machine's own,
+// or the watchlist beside them and the saved layout they are, which each
+// machine picks.
 func tabItem(t tabSettings) tabSettings {
-	t.ID, t.Active, t.Deck = 0, 0, nil
+	t.ID, t.Active, t.Deck, t.Workspace = 0, 0, nil, ""
 	t.Charts = slices.Clone(t.Charts[:min(len(t.Charts), layoutCells(t.Layout))])
 	for i := range t.Charts {
 		t.Charts[i].Indicators = append([]indicator{}, t.Charts[i].Indicators...)
-		t.Charts[i].Spacing, t.Charts[i].Offset = 0, nil
+		t.Charts[i].Interval, t.Charts[i].Spacing, t.Charts[i].Offset = "", 0, nil
 	}
 	return t
 }
 
+// intervalsOf are the bar sizes of t's charts, as their item has them.
+func intervalsOf(t tabSettings) (out []string) {
+	for _, cs := range t.Charts[:min(len(t.Charts), layoutCells(t.Layout))] {
+		out = append(out, cs.Interval)
+	}
+	return out
+}
+
 func ofTabs(key string) bool {
-	return strings.HasPrefix(key, tabPrefix) || key == orderKey+"tab" || key == shownKey
+	return strings.HasPrefix(key, tabPrefix) || strings.HasPrefix(key, intervalPrefix) || key == orderKey+"tab" || key == shownKey
 }
 
 // tabsIn are the tabs items hold, in their order.
@@ -188,6 +202,11 @@ func tabsIn(items map[string]syncItem) (out []tabSettings) {
 			continue
 		}
 		t.ID = id
+		var ivs []string
+		json.Unmarshal(items[intervalPrefix+name].V, &ivs)
+		for i := range t.Charts[:min(len(t.Charts), len(ivs))] {
+			t.Charts[i].Interval = ivs[i]
+		}
 		t.fix()
 		out = append(out, t)
 	}
@@ -278,6 +297,7 @@ func syncItems(s settings) (map[string]json.RawMessage, error) {
 	for i, t := range tabsOf(s) {
 		names = append(names, idName(t.ID))
 		put(tabPrefix+idName(t.ID), tabItem(t))
+		put(intervalPrefix+idName(t.ID), intervalsOf(t))
 		if i == s.Tab {
 			put(shownKey, shownChart{t.ID, s.Active})
 		}
@@ -740,7 +760,7 @@ func (a *application) ownSetup(theirs map[string]syncItem) bool {
 	now, err := a.syncNow()
 	defaults, _ := syncItems(defaultSettings())
 	for key, v := range now {
-		if !bytes.Equal(v, theirs[key].V) && !bytes.Equal(v, defaults[key]) {
+		if !strings.HasPrefix(key, intervalPrefix) && !bytes.Equal(v, theirs[key].V) && !bytes.Equal(v, defaults[key]) {
 			return true
 		}
 	}
@@ -1039,7 +1059,7 @@ func (a *application) takeSynced(mod string, data []byte) (out []byte) {
 		}
 		merged = mergeItems(mine, theirs.Items)
 		for key, it := range merged {
-			take = take || !bytes.Equal(it.V, mine[key].V)
+			take = take || !strings.HasPrefix(key, intervalPrefix) && !bytes.Equal(it.V, mine[key].V)
 		}
 	}
 	if a.syncer.behind {
@@ -1147,7 +1167,10 @@ func (a *application) applySynced(items map[string]syncItem) error {
 		}
 	}
 	a.fixTabDecks("", "") // a list may be gone
-	a.in(a.mainWindow(), func() { a.syncer.waits = a.applyTabs(items) })
+	a.in(a.mainWindow(), func() {
+		a.syncer.waits = a.applyTabs(items)
+		a.kept = a.layoutNow(a.set.Workspace) // theirs, not a change here to autosave
+	})
 	a.syncer.behind = a.syncer.waits
 	a.nextID = max(a.nextID, maxDrawingID(a.set.Drawings, a.set.Alerts))
 	a.alertID, a.noteID = max(a.alertID, maxAlertID(a.set.Alerts)), max(a.noteID, maxNoteID(a.set.Notes))
@@ -1159,8 +1182,10 @@ func (a *application) applySynced(items map[string]syncItem) error {
 
 // applyTabs makes the tabs those of items, and reports whether they are to
 // wait instead: see keepsCharts. Charts that stay on their market keep their
-// bars and their view, the others their zoom.
+// bars and their view, the others their bar size, zoom and right margin; on
+// a machine that joins, the bar sizes are the items'.
 func (a *application) applyTabs(items map[string]syncItem) (wait bool) {
+	joins := a.firstSync()
 	next := tabsIn(items)
 	if len(next) == 0 {
 		return false
@@ -1190,8 +1215,11 @@ func (a *application) applyTabs(items map[string]syncItem) (wait bool) {
 		for j, cs := range ts.Charts {
 			if j < len(t.cells) {
 				kept := t.cells[j].saved()
+				if !joins {
+					cs.Interval = kept.Interval
+				}
 				cs.Spacing, cs.Offset = kept.Spacing, kept.Offset
-				ts.Charts[j].Spacing, ts.Charts[j].Offset = cs.Spacing, cs.Offset
+				ts.Charts[j].Interval, ts.Charts[j].Spacing, ts.Charts[j].Offset = cs.Interval, cs.Spacing, cs.Offset
 			}
 			fresh := newCell(cloneChart(cs), a.set.Chart)
 			if j >= len(t.cells) {
@@ -1211,7 +1239,7 @@ func (a *application) applyTabs(items map[string]syncItem) (wait bool) {
 			a.on(c, func() {
 				a.stopCompares()
 				c.indicators, c.compares = fresh.indicators, fresh.compares
-				c.indCollapsed, c.compareAutoPct = fresh.indCollapsed, fresh.compareAutoPct
+				c.indCollapsed, c.barsHidden, c.compareAutoPct = fresh.indCollapsed, fresh.barsHidden, fresh.compareAutoPct
 				clear(a.series)
 				clear(a.paneViews)
 				if moved {
@@ -1227,7 +1255,7 @@ func (a *application) applyTabs(items map[string]syncItem) (wait bool) {
 				a.bars = nil // loaded again when it shows
 			})
 		}
-		ts.Active, ts.Deck = min(t.Active, len(ts.Charts)-1), t.Deck
+		ts.Active, ts.Deck, ts.Workspace = min(t.Active, len(ts.Charts)-1), t.Deck, t.Workspace
 		if ts.Name == nil { // from a version without names
 			ts.Name = t.Name
 		}
@@ -1286,8 +1314,10 @@ func (a *application) keepsCharts(next []tabSettings, items map[string]syncItem)
 		t.Name = nil
 		return tabItem(t)
 	}
+	joins := a.firstSync() // and takes their bar sizes
 	for i := range next {
-		same = same && next[i].ID == cur.Tabs[i].ID && sameJSON(charts(next[i]), charts(cur.Tabs[i]))
+		same = same && next[i].ID == cur.Tabs[i].ID && sameJSON(charts(next[i]), charts(cur.Tabs[i])) &&
+			(!joins || slices.Equal(intervalsOf(next[i]), intervalsOf(cur.Tabs[i])))
 	}
 	at, active := shownIn(next, items, a.tabs[a.set.Tab])
 	if same && at == a.set.Tab && active == main.active {

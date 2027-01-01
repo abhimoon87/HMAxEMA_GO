@@ -120,10 +120,14 @@ type settings struct {
 	// kept for when it is off. Both are switched in the column of tools.
 	StayDrawing  bool `json:",omitzero"`
 	LockDrawings bool `json:",omitzero"`
+	// ClearLocked has the bin remove the drawings with a lock of their own too.
+	ClearLocked bool `json:",omitzero"`
 
 	// DrawDefaults are how the tools draw, by kind: the look a drawing of
 	// the kind was last given, not its points.
 	DrawDefaults map[string]drawing `json:",omitempty"`
+	// Named styles are local to each drawing tool, independent of its last used style.
+	DrawTemplates map[string]map[string]drawing `json:",omitempty"`
 
 	DrawBarX, DrawBarY float64
 
@@ -135,7 +139,10 @@ type settings struct {
 	// charts: see workspace.go.
 	Templates  []indTemplate `json:",omitempty"`
 	Workspaces []workspace   `json:",omitempty"`
-	Workspace  string        `json:",omitempty"` // the one opened or saved last
+	// Workspace is the one the charts at hand are, "" for none: as Layout, the
+	// embedded window's. NoAutosave leaves it as saved until saved again.
+	Workspace  string `json:",omitempty"`
+	NoAutosave bool   `json:",omitempty"`
 	// FavIntervals are the bar sizes starred in the menu, the ones the top
 	// bar keeps a click away, in its order; CustomIntervals those of the
 	// user's own, typed over the chart, which the menu has too.
@@ -279,8 +286,10 @@ type autoRunState struct {
 
 // chartSettings are a chart's: its market, its bars, its indicators and its comparisons.
 type chartSettings struct {
-	Symbol     string
-	Interval   string
+	Symbol string
+	// Interval is the bar size shown; it is this machine's own: see
+	// intervalPrefix.
+	Interval   string `json:",omitempty"`
 	Indicators []indicator
 	Compares   []compareSpec `json:",omitempty"`
 	// IndCollapsed folds away the rows of the indicators over the candles;
@@ -288,6 +297,8 @@ type chartSettings struct {
 	// which taking the last one off switches back.
 	IndCollapsed   bool `json:",omitempty"`
 	CompareAutoPct bool `json:",omitempty"`
+	// BarsHidden leaves the bars off the chart, its indicators and drawings shown.
+	BarsHidden bool `json:",omitempty"`
 	// Spacing is the zoom, how many DIPs a bar takes; 0 for the default. It is
 	// this machine's own: see tabItem.
 	Spacing float32 `json:",omitempty"`
@@ -319,6 +330,9 @@ type tabSettings struct {
 	// a file from before each tab had its own. It is this machine's own: see
 	// tabItem.
 	Deck *string `json:",omitempty"`
+	// Workspace is the saved layout the tab shows, "" for none: one tab or
+	// window at a time has it. It is this machine's own: see tabItem.
+	Workspace string `json:",omitempty"`
 }
 
 // savedSettings are what the file holds: the settings, and the active

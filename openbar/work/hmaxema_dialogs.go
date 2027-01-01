@@ -220,9 +220,9 @@ func (a *application) hxClearCache(kind string) {
 		a.post(func() {
 			d.cacheBusy = false
 			if err != nil {
-				a.notify("Cache clear failed: "+err.Error(), "")
+				a.hxToast("Cache clear failed: "+err.Error(), "error")
 			} else {
-				a.notify("Cleared "+kind+" cache", "")
+				a.hxToast("Cleared "+kind+" cache", "success")
 			}
 			if csErr == nil {
 				d.cache = &cs
@@ -247,10 +247,10 @@ func (a *application) hxRunAudit() {
 		a.post(func() {
 			d.auditBusy = false
 			if err != nil {
-				a.notify("Audit failed: "+err.Error(), "")
+				a.hxToast("Audit failed: "+err.Error(), "error")
 			} else {
 				d.audit = res.Audit
-				a.notify("Stale-member audit complete", "")
+				a.hxToast("Stale-member audit complete", "success")
 			}
 			d.rev++
 			a.publishUI()
@@ -272,9 +272,9 @@ func (a *application) hxApplyAudit() {
 		a.post(func() {
 			d.auditBusy = false
 			if err != nil {
-				a.notify("Audit apply failed: "+err.Error(), "")
+				a.hxToast("Audit apply failed: "+err.Error(), "error")
 			} else {
-				a.notify("Audit fixes applied", "")
+				a.hxToast("Audit fixes applied", "success")
 			}
 			d.rev++
 			a.publishUI()
@@ -288,7 +288,7 @@ func (a *application) hxRunBacktest(strategy string) {
 	a.spawn(func() {
 		if err := hx.client.StartBacktest(context.Background(), strategy); err != nil {
 			a.post(func() {
-				a.notify("Backtest failed: "+err.Error(), "")
+				a.hxToast("Backtest failed: "+err.Error(), "error")
 			})
 			return
 		}
@@ -301,17 +301,34 @@ func (a *application) hxRunBacktest(strategy string) {
 			return
 		}
 		defer d.btPoll.Store(false)
+		errs := 0
 		for {
 			st, err := hx.client.BacktestStatus(context.Background())
 			if err != nil {
+				errs++
+				if errs < 3 {
+					time.Sleep(1 * time.Second)
+					continue
+				}
+				msg := "Backtest status lost: " + err.Error()
+				a.post(func() {
+					d.btStatus = &hmaxema.BacktestStatusResponse{Running: false, Message: msg}
+					d.rev++
+					a.hxToast(msg, "error")
+				})
 				return
 			}
+			errs = 0
 			a.post(func() {
 				d.btStatus = &st
 				d.rev++
 				a.publishUI()
 				if !st.Running && st.Message != "" {
-					a.notify(st.Message, "")
+					kind := "success"
+					if st.OK != nil && !*st.OK {
+						kind = "error"
+					}
+					a.hxToast(st.Message, kind)
 				}
 			})
 			if !st.Running {
@@ -333,7 +350,7 @@ func (a *application) hxLoadHistory() {
 		a.post(func() {
 			d.historyBusy = false
 			if err != nil {
-				a.notify("History load failed: "+err.Error(), "")
+				a.hxToast("History load failed: "+err.Error(), "error")
 			} else {
 				d.scans = res.Scans
 			}
@@ -349,7 +366,7 @@ func (a *application) hxLoadScanByID(scanID int, mkt string) {
 		res, err := hx.client.ResultsForScan(context.Background(), scanID, mkt)
 		a.post(func() {
 			if err != nil {
-				a.notify("Scan load failed: "+err.Error(), "")
+				a.hxToast("Scan load failed: "+err.Error(), "error")
 				return
 			}
 			if mkt != "" {
@@ -364,7 +381,7 @@ func (a *application) hxLoadScanByID(scanID int, mkt string) {
 			a.hxBumpData()
 			a.hxBumpStatus()
 			a.hxCloseDialog()
-			a.notify(hx.statusMsg, "")
+			a.hxToast(hx.statusMsg, "info")
 		})
 	})
 }
@@ -384,7 +401,7 @@ func (a *application) hxImportWatchlist() {
 		a.post(func() {
 			d.importBusy = false
 			if err != nil {
-				a.notify("Import failed: "+err.Error(), "")
+				a.hxToast("Import failed: "+err.Error(), "error")
 				d.rev++
 				a.publishUI()
 				return
@@ -400,7 +417,7 @@ func (a *application) hxImportWatchlist() {
 			d.importSig.Set("")
 			a.hxBumpData()
 			a.hxCloseDialog()
-			a.notify(fmt.Sprintf("Imported %d new ticker(s) (%d parsed)", added, res.Count), "")
+			a.hxToast(fmt.Sprintf("Imported %d new ticker(s) (%d parsed)", added, res.Count), "success")
 		})
 	})
 }
@@ -420,7 +437,7 @@ func (a *application) hxLoadNews(ticker string) {
 		a.post(func() {
 			d.newsBusy = false
 			if err != nil {
-				a.notify("News load failed: "+err.Error(), "")
+				a.hxToast("News load failed: "+err.Error(), "error")
 			} else {
 				d.newsItems = res.Items
 			}
@@ -469,7 +486,7 @@ func (a *application) hxLoadResearch(ticker string) {
 		a.post(func() {
 			d.resBusy = false
 			if err != nil {
-				a.notify("Research failed: "+err.Error(), "")
+				a.hxToast("Research failed: "+err.Error(), "error")
 			} else {
 				d.resItems = res.Results
 			}
