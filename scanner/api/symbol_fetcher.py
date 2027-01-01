@@ -755,6 +755,48 @@ def fetch_us_all() -> list[str]:
     )
 
 
+_SP400_WIKI_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_400_companies"
+_SP600_WIKI_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies"
+
+
+def _fetch_us_wiki_index(url: str, min_count: int) -> list[str]:
+    """Fetch S&P index constituents from Wikipedia and normalize to Yahoo symbols."""
+    import pandas as pd
+    import requests
+
+    resp = requests.get(url, headers=_US_HEADERS, timeout=15)
+    resp.raise_for_status()
+    table = pd.read_html(io.StringIO(resp.text))[0]
+    if "Symbol" not in table.columns:
+        raise ValueError(f"missing Symbol column in {url}")
+    symbols = sorted(
+        {
+            sym
+            for raw in table["Symbol"].dropna().astype(str)
+            if _US_SYMBOL_RE.match(sym := _to_yahoo_symbol(raw))
+        }
+    )
+    if len(symbols) < min_count:
+        raise ValueError(
+            f"partial US index list from {url}: {len(symbols)} symbols (<{min_count})"
+        )
+    return symbols
+
+
+def fetch_us_midcap() -> list[str]:
+    """Fetch S&P 400 (US Mid Cap) constituents from Wikipedia (4h cached)."""
+    return _fetch_with_cache(
+        "us_midcap", lambda: _fetch_us_wiki_index(_SP400_WIKI_URL, 300), fallback=[]
+    )
+
+
+def fetch_us_smallcap() -> list[str]:
+    """Fetch S&P 600 (US Small Cap) constituents from Wikipedia (4h cached)."""
+    return _fetch_with_cache(
+        "us_smallcap", lambda: _fetch_us_wiki_index(_SP600_WIKI_URL, 450), fallback=[]
+    )
+
+
 
 if __name__ == "__main__":
     all_data = fetch_all_nse_symbols()

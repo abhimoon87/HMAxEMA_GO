@@ -766,7 +766,10 @@ _US_UNIVERSES = {
     "S&P 500": SP_500,
     "NASDAQ 100": NASDAQ_100,
     "DOW 30": DOW_30,
+    "US LARGE CAP": SP_500,
     # Resolved lazily in get_universe() to avoid import-time network calls
+    "US MID CAP": [],
+    "US SMALL CAP": [],
     "ALL US (LIVE)": list(ALL_STATIC),
 }
 
@@ -819,6 +822,7 @@ _UNIVERSE_ALIASES = {
 def _get_us_universe(name: str) -> list:
     """Return the US ticker list for *name* (case-insensitive)."""
     low = str(name or "").strip().lower()
+    low_ns = low.replace(" ", "")
     if low in ("all us (live)", "all us", "all"):
         try:
             from ..api.symbol_fetcher import fetch_us_all
@@ -833,6 +837,23 @@ def _get_us_universe(name: str) -> list:
                 exc_info=True,
             )
         return _US_UNIVERSES.get("ALL US (LIVE)") or list(ALL_STATIC)
+    if low_ns in ("uslargecap", "largecap"):
+        return SP_500
+    for aliases, canonical, fn_name, min_count in (
+        (("usmidcap", "midcap", "sp400", "s&p400"), "US MID CAP", "fetch_us_midcap", 300),
+        (("ussmallcap", "smallcap", "sp600", "s&p600"), "US SMALL CAP", "fetch_us_smallcap", 450),
+    ):
+        if low_ns in aliases:
+            try:
+                from ..api import symbol_fetcher
+
+                live = getattr(symbol_fetcher, fn_name)()
+                if live and len(live) >= min_count:
+                    _US_UNIVERSES[canonical] = live
+                    return live
+            except Exception:
+                logger.info("%s live fetch failed", canonical, exc_info=True)
+            return _US_UNIVERSES.get(canonical) or []
     for key, value in _US_UNIVERSES.items():
         if key.lower() == low:
             return value

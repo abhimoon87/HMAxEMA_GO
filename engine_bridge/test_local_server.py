@@ -437,3 +437,51 @@ def test_indicators_backtest_position_and_weekly_cache():
     df = pd.DataFrame({"open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": 1000.0}, index=idx)
     out = to_weekly(df)
     assert out is not None and not isinstance(next(iter(_WEEKLY_CACHE.values())), tuple)
+
+
+def test_us_cap_universes_and_wiki_normalization(bridge, monkeypatch):
+    import scanner.api.symbol_fetcher as sf
+    import scanner.shared.universes as u
+    from scanner.shared.market import get_market, set_market
+
+    port, _ = bridge
+    code, meta = _req(port, "GET", "/api/meta?market=US")
+    assert code == 200
+    for name in ("US LARGE CAP", "US MID CAP", "US SMALL CAP"):
+        assert name in meta["universes"]
+
+    orig_mkt = get_market()
+    orig_mid = u._US_UNIVERSES["US MID CAP"]
+    orig_small = u._US_UNIVERSES["US SMALL CAP"]
+    try:
+        set_market("US")
+        assert u.get_universe("US LARGE CAP") == u.SP_500
+
+        fake_mid = [f"M{i}" for i in range(300)]
+        fake_small = [f"S{i}" for i in range(450)]
+        monkeypatch.setattr(sf, "fetch_us_midcap", lambda: fake_mid)
+        monkeypatch.setattr(sf, "fetch_us_smallcap", lambda: fake_small)
+        assert u.get_universe("US MID CAP") == fake_mid
+        assert u.get_universe("sp600") == fake_small
+
+        # Offline / error leaves cached list intact without raising
+        def _boom():
+            raise RuntimeError("offline")
+
+        monkeypatch.setattr(sf, "fetch_us_midcap", _boom)
+        u._US_UNIVERSES["US MID CAP"] = []
+        assert u.get_universe("US MID CAP") == []
+
+        # Symbol normalization: dot -> dash, reject truncated tables
+        html = "<table><tr><th>Symbol</th></tr><tr><td>BRK.B</td></tr><tr><td>AA</td></tr></table>"
+        monkeypatch.setattr(
+            "requests.get",
+            lambda *a, **k: SimpleNamespace(text=html, raise_for_status=lambda: None),
+        )
+        assert sf._fetch_us_wiki_index("https://example.invalid", 2) == ["AA", "BRK-B"]
+        with pytest.raises(ValueError):
+            sf._fetch_us_wiki_index("https://example.invalid", 10)
+    finally:
+        u._US_UNIVERSES["US MID CAP"] = orig_mid
+        u._US_UNIVERSES["US SMALL CAP"] = orig_small
+        set_market(orig_mkt)

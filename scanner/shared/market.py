@@ -70,6 +70,9 @@ PROFILES: dict[str, MarketProfile] = {
             "sp500": "S&P 500",
             "nasdaq100": "NASDAQ 100",
             "dow30": "DOW 30",
+            "largecap": "US LARGE CAP",
+            "midcap": "US MID CAP",
+            "smallcap": "US SMALL CAP",
             "all": "ALL US (STATIC)",
         },
         extra_indices=(
